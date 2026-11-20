@@ -16,7 +16,9 @@ sandcastle queue list`). Apply only when the issue has enough context, acceptanc
   with this label is the only kind `queue run` will dispatch.
 - **`ready-for-human`** — work only a person can do: a credential, a Studio run, a live-testing
   gate, a decision session. It is never placed in a batch and never counts as queue drift, so the
-  label is the whole record of why it is not running.
+  label is the whole record of why it is not running. An issue carrying both this and
+  `ready-for-agent` is drift (`queue check` names it), because the queue cannot tell which label to
+  believe.
 - **`wayfinder:<type>`** — a decision session rather than an implementation ticket. The queue
   excludes these from placement entirely instead of parking them, so a wayfinder ticket is never
   drift however long it stays open.
