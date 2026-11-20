@@ -202,7 +202,8 @@ Document-based data with JSON Schema validation for persisting player/entity dat
 - `docs/agents/release.md` — Changesets rules, bump policy, the manual release workflow.
 - `docs/agents/testing-apis.md` — how to verify a change (repo checks, Jest Roblox, Studio APIs).
 - `docs/agents/issue-tracker.md` — issue metadata contract, wayfinding maps/tickets.
-- `docs/agents/triage-labels.md` — label vocabulary and the `ready-for-agent` gate.
+- `docs/agents/triage-labels.md` — label vocabulary and the state labels: exactly one of
+  `ready-for-agent`, `ready-for-human`, or `wayfinder:<type>` per issue.
 - `docs/agents/domain.md` — where domain vocabulary lives and how to treat shipped contracts.
 - `patches/README.md` — why each pnpm patch exists and the invariants behind it.
 

@@ -9,7 +9,8 @@ GitHub Issues are source of truth for PRDs, roadmap slices, AFK handoff. Use `gh
 2. Convert to a spec with when all decisions are settled (land it in `docs/superpowers/specs/`).
 3. Break the spec into tracer-bullet slices.
 4. Publish narrow implementation slices as issues, scoped to the package they change.
-5. Apply labels from `docs/agents/triage-labels.md` and the metadata contract below.
+5. Apply labels from `docs/agents/triage-labels.md` and the metadata contract below. Every issue
+   carries **exactly one state label**: `ready-for-agent`, `ready-for-human`, or `wayfinder:<type>`.
 6. Add `ready-for-agent` only after the issue passes the readiness review.
 7. Sandcastle (`packages/sandcastle`, root `pnpm sandcastle:issue`) picks up a `ready-for-agent`
    issue in an isolated worktree. `pnpm sandcastle queue list` is the runnable view (raw backlog

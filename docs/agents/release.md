@@ -23,15 +23,14 @@ file `pnpm version` writes is already the fixed point `pnpm lint` checks: commit
 - Bump by impact, not by effort: `patch` for fixes and internal refactors, `minor` for new API or
   new opt-in behavior, `major` for breaking API/behavior changes. A major bump requires a migration
   note in the changeset body.
-- `@lisachandra/{core,matter,platform,ui,react-router,react-template}` are at `1.0.0` and above, so
-  SemVer is enforced. `@lisachandra/{types,test,sandcastle}` are pre-1.0 and may take breaking
+- `@lisachandra/{core,matter,platform,ui,react-router,react-template,sandcastle}` are at `1.0.0`
+  and above, so SemVer is enforced. `@lisachandra/{types,test}` are pre-1.0 and may take breaking
   changes as `minor`.
 - One commit may carry several changesets when user-facing behaviors differ. Check existing
   changesets first and avoid duplicates.
 - Write the changeset summary in the same voice as the commit subject (conventional prefix +
   outcome), not as a changelog entry — `changelog-github` formats it and credits the PR author.
-- Private packages (`test/*`, and `packages/sandcastle` if unpublished) need no changeset; they are
-  never published.
+- Private packages (`test/*`) need no changeset; they are never published.
 - No changeset for docs-only changes, formatting, or partial experiments.
 
 ## Milestone Rules
