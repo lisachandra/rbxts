@@ -18,9 +18,17 @@
 			"name": "matter-item-seam",
 			"notes": "Alone in the batch. Touches no file any sandcastle ticket touches: packages/matter/src/utils/item/{state,index,mutation}.ts plus the two itemManager systems. Can run as a parallel lane beside sandcastle-queue-hardening. #85 is a prefactor with no behaviour change, so it is safe to land before or after the queue work.",
 			"title": "matter: one owning module for itemPointers"
+		},
+		{
+			"issues": [
+				"89"
+			],
+			"name": "coverage-policy",
+			"notes": "Alone in the batch. Touches scripts/coveragePaths.mjs, scripts/coveragePaths.test.mjs and docs/agents/coverage.md only — no packages/ file and no test/ lane, so it overlaps nothing in sandcastle-queue-hardening or matter-item-seam and can run as a third parallel lane. #80 is deliberately NOT in this batch: it is needs-triage because it is a policy choice about attribution, and this batch must not silently settle it.",
+			"title": "repo: one home per coverage floor"
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-11-24T12:26:44.578Z",
+	"updatedAt": "2026-11-24T12:29:26.251Z",
 	"version": 3
 }
