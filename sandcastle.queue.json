@@ -1,15 +1,6 @@
 {
 	"sequences": [],
-	"serialized": [
-		{
-			"issues": [
-				"45",
-				"43"
-			],
-			"name": "R3",
-			"reason": "45 slice C and 43 both rewrite providers/ (dirac/zcode seam vs pi/codex/claude-code capture). Different adapters but the shared session-storage and marker modules are touched by both."
-		}
-	],
-	"updatedAt": "2026-11-24T12:25:54.757Z",
+	"serialized": [],
+	"updatedAt": "2026-11-24T12:25:58.577Z",
 	"version": 3
 }
