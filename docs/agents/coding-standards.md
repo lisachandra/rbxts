@@ -90,7 +90,6 @@ Red flags:
 - Package suites live in `test/<name>/` (`test/core`, `test/matter`, `test/ui`, ...) and import the
   package, never its `out/` build artifacts by path.
 - `test/demo` is the integration showcase; treat it as a smoke test, not a unit suite.
-- `packages/sandcastle` tests are plain `node:test` (`pnpm test:sandcastle`).
 
 ## Mocking
 

@@ -183,16 +183,13 @@ jobs:
           pnpm install
           # No `--include-workspace-root`: the root `test` script is itself a
           # recursive `pnpm -r test`, so including it would re-enter every
-          # package — including the one excluded below.
+          # package.
           #
           # No `--coverageReporters` here either: `jest.shared.ts` names the
           # reporters, so CI and a developer's `pnpm test` write the same files.
           # Passing them as flags made the summary exist only in CI, and a local
-          # `pnpm coverage` then gated against a stale one. `@lisachandra/sandcastle`
-          # still runs separately: it uses vitest, which has no such config.
-          pnpm -r --filter '!@lisachandra/sandcastle' --stream --workspace-concurrency=1 \
-            test | tee test_results.txt
-          pnpm --filter @lisachandra/sandcastle test | tee -a test_results.txt
+          # `pnpm coverage` then gated against a stale one.
+          pnpm -r --stream --workspace-concurrency=1 test | tee test_results.txt
 
       - name: Test the repository scripts
         # `scripts/*.test.mjs` are node:test suites (`scaffoldCoverage`, `hoistPaths`) that the

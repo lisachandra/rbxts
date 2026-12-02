@@ -131,10 +131,6 @@ spec the lane cannot execute, not a hole in the universe.
 it, and that class is vendored `.luau` (`r6ik`, `formatTable`, `setup`, `utils`, `include/*`), which
 is excluded by file extension and needs no config entry.
 
-`packages/sandcastle` is in the policy as a future lane, on its own runner: it uses vitest, which
-rejects the Jest coverage reporter flags, so it is excluded from the recursive test run and reports
-nothing today.
-
 ## Where The Numbers Live
 
 `scripts/coveragePaths.mjs` holds the floors, the exceptions table for unmeasured lanes, and the
@@ -144,10 +140,10 @@ drift apart the moment either moves. The module answers every question the entry
 spec (`scripts/coveragePaths.test.mjs`) pins the fold, the rounding, the absence rule, and the floor
 table against the tree.
 
-Two suites sit outside the lanes and therefore outside the fold: `pnpm test:scripts` runs
-`scripts/*.test.mjs` under `node --test` (the recursive package run never reaches them), and
-`packages/sandcastle` runs vitest. Neither writes a `coverage-summary.json`, so neither appears in
-the report; adding either is a change to this policy, not a config tweak.
+One suite sits outside the lanes and therefore outside the fold: `pnpm test:scripts` runs
+`scripts/*.test.mjs` under `node --test` (the recursive package run never reaches them). It writes no
+`coverage-summary.json`, so it does not appear in the report; adding it is a change to this policy,
+not a config tweak.
 
 ## Verification
 

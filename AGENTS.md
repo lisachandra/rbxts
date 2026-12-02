@@ -21,7 +21,6 @@ rbxts/
 │   ├── react-template/ @lisachandra/react-template — Instance → React component generator
 │   ├── react-router/   @lisachandra/react-router   — Client-side router for React Roblox
 │   ├── test/           @lisachandra/test       — Test utilities and runtime helpers
-│   └── sandcastle/     @lisachandra/sandcastle — Agent issue runner (Node dev tooling)
 ├── test/               Per-package test suites and shared Jest config (test/<name>/)
 ├── scripts/            Build and hoisting scripts
 ├── docs/               Additional documentation
@@ -120,13 +119,9 @@ pnpm dev      # Watch mode
 pnpm clean    # Remove out/
 ```
 
-`@lisachandra/sandcastle` is the exception: it is plain Node/TypeScript.
-
-```bash
-cd packages/sandcastle
-pnpm build    # tsc → dist/ (used by the sandcastle bin)
-pnpm test     # node:test via tsx
-```
+The agent issue runner lives in its own repository,
+[`lisachandra/sandcastle`](https://github.com/lisachandra/sandcastle), and is consumed here from
+npm as `@lisachandra/sandcastle`. It has no package directory in this workspace.
 
 ### Adding a New Package
 

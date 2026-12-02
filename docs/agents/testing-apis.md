@@ -18,7 +18,6 @@ Run repo checks first, then runtime proof when the behavior only exists in an en
 | Type / lint / build check          | `pnpm typecheck`, `pnpm lint`, `pnpm build`                               |
 | One suite, one case                | `pnpm --filter @lisachandra/test-<name> test --testPathPattern <pattern>` |
 | Every suite                        | `pnpm test`                                                               |
-| Node tooling (`sandcastle`)        | `pnpm test:sandcastle` (`node:test` via `tsx`)                            |
 | Runtime logs                       | `jest-output.log`, `game-output.log`, Studio Output                       |
 | Player view                        | Screenshot, Assistant screenshot, Studio capture                          |
 | Click/type/move/scroll/game input  | `VirtualInput` plugin/test harness or Assistant input                     |
@@ -45,7 +44,6 @@ Run repo checks first, then runtime proof when the behavior only exists in an en
   package sources changed. `out/` artifacts are build output, not sources to fix.
 - Setup file is `@lisachandra/test/out/setup`; shared helpers belong in `test/` (package
   `@lisachandra/test`).
-- Node-only package tests are separate: `packages/sandcastle` uses `tsc` + `node:test` via `tsx`.
 
 ## Workflow Patterns
 
@@ -89,8 +87,7 @@ Run repo checks first, then runtime proof when the behavior only exists in an en
 ## Agent Verification Pattern
 
 1. Run repo checks first: `pnpm typecheck` and `pnpm lint` for any change; `pnpm build` plus a
-   selective suite (`--testPathPattern`) during implementation; full `pnpm test` on review. Include
-   `pnpm test:sandcastle` when `packages/sandcastle` changed.
+   selective suite (`--testPathPattern`) during implementation; full `pnpm test` on review.
 2. If Studio or Open Cloud credentials are available, ask the human for the runtime evidence Jest
    cannot cover.
 3. UI: device simulation plus virtual input plus screenshots.
