@@ -44,7 +44,7 @@
 		"@isentinel/eslint-config": "catalog:",
 		"@isentinel/jest-roblox": "catalog:",
 		"@isentinel/tsconfig": "catalog:",
-		"@lisachandra/sandcastle": "^1.1.0",
+		"@lisachandra/sandcastle": "catalog:",
 		"@lisachandra/types": "workspace:*",
 		"@rbxts/compiler-types": "catalog:",
 		"@rbxts/types": "catalog:",

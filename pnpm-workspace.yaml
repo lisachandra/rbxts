@@ -19,6 +19,7 @@ catalog:
     "@isentinel/jest-roblox": https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.2/isentinel-jest-roblox-0.4.13-fork.2.tgz
     "@isentinel/tsconfig": 1.2.0
     "@lisachandra/constant": 0.3.0
+    "@lisachandra/sandcastle": 2.0.0
     "@types/node": 24.10.4
     "@rbxts/centurion": 1.0.1
     "@rbxts/centurion-ui": 1.0.8
