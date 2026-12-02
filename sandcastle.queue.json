@@ -2,17 +2,6 @@
 	"sequences": [
 		{
 			"issues": [
-				"82",
-				"88",
-				"83",
-				"84"
-			],
-			"name": "sandcastle-queue-hardening",
-			"notes": "Order 82 -> 88 -> 83 -> 84. #82 adds validation to writeQueueManifest and assertIntegrationName at the CLI, so the manifest write path stops accepting a name the read path refuses. #88 follows it because both touch the containment/quoting story and #88's queue graph --write decision wants #82's containment seam in place. #83 strips control characters where the graph payload is built, which #84 then moves into one loader; doing #83 first means #84 relocates sanitized data rather than relocating raw data and sanitizing it afterwards, so the escaping cannot be lost in the move. #84 is last because it is the widest diff (five call sites) and benefits from the other three being settled. Files: #82 manifest.ts+bootstrap.ts+ops.ts, #88 serve.ts+zcodeWrapper.mjs+commands.ts, #83 graph.ts+render.ts+land.ts, #84 context.ts+commands.ts+run.ts+pool.ts+clean.ts+land.ts+serve.ts. #83 and #84 both touch graph.ts/render.ts/land.ts, hence the serialization; they are in one batch so the chain resolves it.",
-			"title": "sandcastle: queue write validation, quoting, escaping, one view"
-		},
-		{
-			"issues": [
 				"85"
 			],
 			"name": "matter-item-seam",
