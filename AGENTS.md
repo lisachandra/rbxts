@@ -41,6 +41,7 @@ Co-Authored-By: (the agent's name and attribution byline)
 
 ## Agent Workflow
 
+- **Branch policy:** ALWAYS work on local `main` in the primary checkout; do not create task branches unless explicitly requested or required by higher-priority tooling. Merge any required task branch back into local `main` before handoff. Sandcastle-managed issue/integration worktrees retain their assigned branches. Never switch a managed worktree to `main` or discard unrelated changes. Pushing still requires explicit authorization.
 - Check matching GitHub issue/sub-issue when useful. Mention in plan and
   summary.
 - Before changeset: check related changesets. Avoid duplicate.
