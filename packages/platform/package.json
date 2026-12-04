@@ -1,6 +1,6 @@
 {
 	"name": "@lisachandra/platform",
-	"version": "2.0.0",
+	"version": "3.0.0",
 	"private": false,
 	"description": "Platform integrations (documents, teleporter, centurion, startup glue) for @lisachandra",
 	"keywords": [

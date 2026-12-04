@@ -1,5 +1,14 @@
 # @lisachandra/test-demo
 
+## 0.0.5
+
+### Patch Changes
+
+- Updated dependencies [[`7e17460`](https://github.com/lisachandra/rbxts/commit/7e174609a71079f1b9a3487bedf39b77bbe0f7a9)]:
+  - @lisachandra/matter@2.1.0
+  - @lisachandra/platform@3.0.0
+  - @lisachandra/ui@3.0.0
+
 ## 0.0.4
 
 ### Patch Changes

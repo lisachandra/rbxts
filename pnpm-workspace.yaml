@@ -108,7 +108,7 @@ patchedDependencies:
     "@rbxts/sift@0.0.11": patches/@rbxts__sift@0.0.11.patch
     rbxts-transformer-flamework: patches/rbxts-transformer-flamework.patch
     "@rbxts/boba": patches/@rbxts__boba.patch
-    '@lisachandra/constant@0.3.0': patches/@lisachandra__constant@0.3.0.patch
+    "@lisachandra/constant@0.3.0": patches/@lisachandra__constant@0.3.0.patch
 
 publicHoistPattern:
     - "*@rbxts*"
