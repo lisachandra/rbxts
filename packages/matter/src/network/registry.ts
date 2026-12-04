@@ -140,7 +140,7 @@ export interface ReplicationCodecRegistry {
 	entries(): ReadonlyMap<string, ReplicationCodec<any, any>>;
 	get(key: string): undefined | ReplicationCodec<any, any>;
 	getById(id: number): undefined | ReplicationCodec<any, any>;
-	/** @metadata macro */
+	/** @metadata macro mangle-keys */
 	register<TComponent extends object = object, TPayload extends object = object>(
 		registration: ReplicationCodecRegistration<TComponent, TPayload>,
 		meta?: Modding.Many<ReplicationCodecMetadata<TComponent, TPayload>>,
@@ -167,7 +167,7 @@ export function createReplicationCodecRegistry(): ReplicationCodecRegistry {
 		getById(id) {
 			return codecsById.get(id);
 		},
-		/** @metadata macro */
+		/** @metadata macro mangle-keys */
 		register<TComponent extends object = object, TPayload extends object = object>(
 			registration: ReplicationCodecRegistration<TComponent, TPayload>,
 			meta?: Modding.Many<ReplicationCodecMetadata<TComponent, TPayload>>,

@@ -1,5 +1,149 @@
 # @lisachandra/matter
 
+## 2.0.0
+
+### Major Changes
+
+- [`df4ba8f`](https://github.com/lisachandra/rbxts/commit/df4ba8fda7513d047ee66758a279f3fe1e5c9b44) Thanks [@lisachandra](https://github.com/lisachandra)! - Require exactly one of `store` / `collection` on `DocumentConfig`
+
+  `DocumentConfig` accepted both handles as independent optional fields, so supplying neither — or
+  both — was a misconfiguration that ran the no-document flow silently instead of failing at compile
+  time. It is now a discriminated union: `{ store }` or `{ collection }`, never `{}` and never both.
+
+  `getDocumentStore()` resolves the union and is what `playerManager` uses; the previous
+  `documentConfig?.store ?? documentConfig?.collection` is gone. A `??` could not make the value total
+  because `?: never` is still optional, so the resolver narrows explicitly and documents that a present
+  config has exactly one arm.
+
+  ## Breaking change
+
+  `DocumentConfig` is a published type on a post-1.0 package, so narrowing it is a **major** bump: a
+  consumer whose config typechecked because it named neither arm, or both, now fails to compile. Such
+  a config was already wrong at runtime — it silently persisted nothing — but the build break is the
+  point of the change, and it reaches consumers as a type error, so it cannot ship as a patch.
+
+  Nothing else moved. A config that named exactly one arm keeps compiling, `getDocumentConfig()`'s
+  return type and `RuntimeAdapters.document` are unchanged, and `collection` remains a deprecated
+  alias.
+
+- [`eea02f9`](https://github.com/lisachandra/rbxts/commit/eea02f94eb9028c44456240753bced5c6d2df17e) Thanks [@lisachandra](https://github.com/lisachandra)! - Remove the unread `persistedComponents` document field
+
+  `DocumentConfig.persistedComponents` was declared with a TSDoc promise of change-triggered component
+  persistence and a default of `{ Hotbar: "hotbar", Inventory: "inventory" }`. Neither existed: no code
+  read the field and no code mapped a component name to a document key. It was specified against Lapis
+  in the 2026-04-25 refactor plan, and the Dataforge migration removed the document manager that would
+  have carried those steps; the field outlived both.
+
+  A game persists components today by writing them into `store.documents` itself, which is the one
+  write path into Dataforge. The field is gone rather than deprecated because it promised behaviour that
+  was never implemented, and both package READMEs already told consumers it had no effect.
+
+  ## Breaking change
+
+  Removing the property is a **major** bump on a post-1.0 package: a consumer that still spells
+  `persistedComponents` in a `DocumentConfig` object literal now fails the excess-property check at
+  compile time. The removal is deliberate — the property never did anything, so the alternative was
+  keeping a field whose only observable effect is to mislead — but "no runtime behaviour changed" is
+  not the test for a bump when the published type surface loses a member.
+
+  Delete the property from the config. `configureRuntimeAdapters({ document })` and
+  `getDocumentConfig()` are unchanged; a config carries exactly the keys it was given.
+
+### Patch Changes
+
+- [`0f6ad4a`](https://github.com/lisachandra/rbxts/commit/0f6ad4a6e6d1402062a7c7ba47f15494b266d101) Thanks [@lisachandra](https://github.com/lisachandra)! - Give every item path a distinct numeric ID, and stop handing out the replication tracker's live set
+
+  **Item IDs collided.** `createItemRegistry` incremented its counter _after_ recursing, so a parent
+  and its first child were assigned the same number: for `{ None, Consumable: { Potion } }` both
+  `Consumable` and `Consumable.Potion` received `1`. Two items sharing one wire ID made
+  `getItemIdFromNumericId` return whichever path map iteration yielded last, so the same round-trip
+  returned `["Consumable", "Potion"]` in one run and `["Consumable"]` in another.
+
+  The counter is now pre-order — a node takes its ID before its children are visited — so each path
+  reaches `itemId++` exactly once. This changes the numeric ID assigned to any item that follows a
+  parent in the tree, so a persisted numeric ID from an earlier build will not match. Numeric IDs are
+  wire/persistence values, not a stable public constant; re-derive them from `getNumericItemIdFromId`
+  rather than storing a literal.
+
+  **`ReplicationTracker.entitiesFor` returned its internal `Set`.** A caller could `clear()` or
+  rewrite a player's known entities without the tracker knowing, which undercut the seam that [#4](https://github.com/lisachandra/rbxts/issues/4)
+  introduced. It now returns a snapshot, so state changes go through `trackEntity` and
+  `forgetEntity` only. `forgetEntity` is new: the reconciliation in the server replication system
+  used to express "this player no longer sees these" by clearing the live set, and now says it
+  directly.
+
+  `test/matter` covers the distinct-ID invariant, `forgetEntity`, and the snapshot guarantee; the
+  `itemList` codec specs derive the Sword ID from the registry instead of hardcoding `0`, which only
+  held because of the collision.
+
+- [`63a963e`](https://github.com/lisachandra/rbxts/commit/63a963ef0e8868f0d6c864ac6fe4171e5e788484) Thanks [@lisachandra](https://github.com/lisachandra)! - Bound item mutation requests and stop a stale pointer from aborting the item tick
+
+  `DropItem` carried a client-supplied `amount` straight into item arithmetic. `removeItem` clamped
+  the upper bound with `math.min(amount, stack)`, so `0` survived, left the stack untouched, and minted
+  a zero-amount item under a **fresh GUID** that was then spawned as a ground entity. One packet burned
+  one of 65536 GUIDs and created one live entity; repeat until the space is exhausted, at which point
+  item replication halts on `Log.Fatal`. The mutation policy now lives in
+  `@lisachandra/matter/utils/item/mutation` and rejects an amount below 1 before any arithmetic, so a
+  rejected request leaves item state and the GUID space untouched.
+
+  The same module answers "does the owner still hold this?" once, for both move and drop. The move path
+  used to assert the answer with `getItemFromGUID(world, guid)!`; when a pointer was live but the item
+  was gone, that threw out of `system()` and discarded every other player's queued packet for the frame,
+  because `useMessage` had already removed them from its queue. A miss is now a logged `Log.Warn`
+  rejection and the remaining packets still apply.
+
+  The enabler was `cleanupItemPointers`: its predicate `record.old.items.some((item) => key !== item.guid)`
+  is true for every key as soon as the removed component held two items, so pointers outlived their items
+  and nothing was ever cleaned. It now drops the pointers of exactly the items the removed component held,
+  and still keeps them when the ground entity's items were moved to another container.
+
+  `MessageData` is unchanged — `amount` stays a Serio `u16` — and the 15-stud pickup range is unchanged.
+
+- [`9bbc768`](https://github.com/lisachandra/rbxts/commit/9bbc7685d92bb3d30e12ce07703992b72d8b0228) Thanks [@lisachandra](https://github.com/lisachandra)! - Fix `moveItem` so it can complete a move at all
+
+  Every `moveItem` call threw `attempt to index nil with 'items'`: inventory→hotbar, hotbar→inventory,
+  and ground pickup alike. The function destructured one multi-value `world.get` through an array cast,
+  which told roblox-ts the result was an ordinary tuple — so it compiled to indexing the _first_ return
+  value (`local inventory = component[1]`) instead of binding both returns. Both containers were nil
+  and every branch dereferenced one.
+
+  The cast is gone and the destructuring compiles as the multiple-assignment it always should have been.
+  The two `!` assertions that guarded "the entity has no such container" are now named `assert`s with
+  the failing container in the message, so a caller that moves an item on an entity missing its
+  Inventory or Hotbar gets a diagnosis instead of a nil index.
+
+  `test/matter/src/itemLifecycle.spec.ts` previously pinned the crash as three defect observations; the
+  same three specs now assert the transfers — the item leaves the source, arrives in the destination
+  with its GUID, and a ground pickup marks the source entity `moved`.
+
+- [`9bbc768`](https://github.com/lisachandra/rbxts/commit/9bbc7685d92bb3d30e12ce07703992b72d8b0228) Thanks [@lisachandra](https://github.com/lisachandra)! - Stop `useDocument` poisoning a discriminator, and make the no-player overload load
+
+  Two paths skipped the cache write after claiming a load with the `LOADING` sentinel: a player who
+  left mid-load, and a call with no `player` at all. Neither cleared the sentinel, and only
+  `on_closed` ever deleted an entry — so a later call for that discriminator saw the sentinel,
+  concluded a load was in flight, and started nothing. A player who rejoined inside one server lifetime
+  was never loaded again, with no warning and no kick.
+
+  - **The slot is cleared on every path that does not cache.** A leaver's abandoned load and a failed
+    load both release their claim, so the next call retries.
+  - **Omitting `player` no longer means "the player left".** The check is `player !== undefined &&
+!player.Parent`; the overload loads and caches the document without a kick target, which is what its
+    signature always promised.
+  - **The retry is bounded.** A failed load increments a per-discriminator count and clears its slot;
+    after three failures the hook stops touching the store and kicks the player who supplied one, rather
+    than polling a DataStore that is not answering — `waitForPlayerLoaded` polls once a second and a
+    render loop can poll every frame, so an unbounded reset is a load storm.
+  - **A late close cannot evict a live session.** `on_closed` only deletes the slot when it still holds
+    the profile that closed, so a rejoining player's profile is not removed by the previous one's
+    callback.
+
+  The two specs that pinned the sentinel as a defect now assert the fix, and a third drives the bound
+  through a closed Dataforge store (whose `load` answers `store_closed` without yielding) and checks
+  that the player is kicked exactly once.
+
+- Updated dependencies [[`b7a86b2`](https://github.com/lisachandra/rbxts/commit/b7a86b26522c7dc1715403a9c20ce80251532865)]:
+  - @lisachandra/core@1.0.2
+
 ## 1.0.1
 
 ### Patch Changes

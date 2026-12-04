@@ -1,5 +1,16 @@
 # @lisachandra/test-demo
 
+## 0.0.4
+
+### Patch Changes
+
+- Updated dependencies [[`b7a86b2`](https://github.com/lisachandra/rbxts/commit/b7a86b26522c7dc1715403a9c20ce80251532865), [`df4ba8f`](https://github.com/lisachandra/rbxts/commit/df4ba8fda7513d047ee66758a279f3fe1e5c9b44), [`eea02f9`](https://github.com/lisachandra/rbxts/commit/eea02f94eb9028c44456240753bced5c6d2df17e), [`0f6ad4a`](https://github.com/lisachandra/rbxts/commit/0f6ad4a6e6d1402062a7c7ba47f15494b266d101), [`63a963e`](https://github.com/lisachandra/rbxts/commit/63a963ef0e8868f0d6c864ac6fe4171e5e788484), [`9bbc768`](https://github.com/lisachandra/rbxts/commit/9bbc7685d92bb3d30e12ce07703992b72d8b0228), [`9bbc768`](https://github.com/lisachandra/rbxts/commit/9bbc7685d92bb3d30e12ce07703992b72d8b0228), [`3d41148`](https://github.com/lisachandra/rbxts/commit/3d41148110aa3e17667d11de73cb17324c6a7de1), [`bfd3a8f`](https://github.com/lisachandra/rbxts/commit/bfd3a8f0fef4555cfeb4e4c778714656a9462719), [`eebf7de`](https://github.com/lisachandra/rbxts/commit/eebf7de41c97721844788da391a803b15650a9a9), [`b7a86b2`](https://github.com/lisachandra/rbxts/commit/b7a86b26522c7dc1715403a9c20ce80251532865), [`9bbc768`](https://github.com/lisachandra/rbxts/commit/9bbc7685d92bb3d30e12ce07703992b72d8b0228)]:
+  - @lisachandra/core@1.0.2
+  - @lisachandra/matter@2.0.0
+  - @lisachandra/platform@2.0.0
+  - @lisachandra/react-router@1.1.0
+  - @lisachandra/ui@2.0.0
+
 ## 0.0.3
 
 ### Patch Changes

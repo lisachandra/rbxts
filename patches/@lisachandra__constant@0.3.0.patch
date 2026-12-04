@@ -1,0 +1,2324 @@
+diff --git a/out/bridge.d.ts b/out/bridge.d.ts
+index dbdab485eba014098b36f57bf7bcad842be4da33..a41f62194b2bc62ac1e69f1b8e8fdfada2823de2 100644
+--- a/out/bridge.d.ts
++++ b/out/bridge.d.ts
+@@ -3,5 +3,5 @@ export interface ConstantUpdateSink {
+     publish(payload: ConstantUpdatePayload): void;
+ }
+ export declare function createConstantUpdatePayload(scope: ConstantScope, name: string, value: SupportedPrimitive, defaultValue: SupportedPrimitive, sourcePath: string, persistPath?: string): ConstantUpdatePayload;
+-export declare function publishConstantUpdate(sink: ConstantUpdateSink | undefined, scope: ConstantScope, name: string, value: SupportedPrimitive, defaultValue: SupportedPrimitive, sourcePath: string, persistPath?: string): void;
++export declare function publishConstantUpdate(sink: undefined | ConstantUpdateSink, scope: ConstantScope, name: string, value: SupportedPrimitive, defaultValue: SupportedPrimitive, sourcePath: string, persistPath?: string): void;
+ export declare function createMemoryUpdateSink(onPublish: (payload: ConstantUpdatePayload) => void): ConstantUpdateSink;
+diff --git a/out/bridge.luau b/out/bridge.luau
+index 2d561164abd6ef43fdc126a650a7f14c607fbbcd..19b724d6d927186a0e20147d3ed202d8c569f6e9 100644
+--- a/out/bridge.luau
++++ b/out/bridge.luau
+@@ -1,14 +1,14 @@
+--- Compiled with roblox-ts v3.0.0
++-- Compiled with @isentinel/roblox-ts v4.0.11
+ local TS = _G[script]
+ local serializeConstant = TS.import(script, script.Parent, "serialize").serializeConstant
+ local function createConstantUpdatePayload(scope, name, value, defaultValue, sourcePath, persistPath)
+ 	return {
+-		scope = scope,
+ 		name = name,
+-		serializedValue = serializeConstant(value),
++		persistPath = persistPath,
++		scope = scope,
+ 		serializedDefault = serializeConstant(defaultValue),
++		serializedValue = serializeConstant(value),
+ 		sourcePath = sourcePath,
+-		persistPath = persistPath,
+ 	}
+ end
+ local function publishConstantUpdate(sink, scope, name, value, defaultValue, sourcePath, persistPath)
+@@ -20,7 +20,7 @@ end
+ local function createMemoryUpdateSink(onPublish)
+ 	return {
+ 		publish = function(self, payload)
+-			return onPublish(payload)
++			onPublish(payload)
+ 		end,
+ 	}
+ end
+diff --git a/out/editor.d.ts b/out/editor.d.ts
+index 8762c3f61aa515eae1b652a55db692d38f7b4432..e931f590aaf575e7da574dac438a8b659fe0ca6a 100644
+--- a/out/editor.d.ts
++++ b/out/editor.d.ts
+@@ -1,15 +1,19 @@
+-import { ConstantStore } from "./store";
++import type { ConstantStore } from "./store";
+ import type { ConstantEditorOptions } from "./types";
+ export declare function mountConstantEditor<T extends object>(store: ConstantStore<T>, options?: ConstantEditorOptions): () => void;
+ /**
+  * Binds a hotkey that toggles a mounted constant editor connection.
++ *
++ * @example
++ * 	```ts
++ * 	const cleanup = bindConstantEditorHotkey(store, Enum.KeyCode.F8, {
++ * 		title: "Client Constants",
++ * 	});
++ * 	```;
++ *
+  * @param store - Constant store backing the editor.
+  * @param keyCode - Keyboard key that toggles the editor.
+  * @param options - Editor options passed through when mounting.
+  * @returns Cleanup function that disconnects the hotkey and closes the editor.
+- * @example
+- * ```ts
+- * const cleanup = bindConstantEditorHotkey(store, Enum.KeyCode.F8, { title: "Client Constants" });
+- * ```
+  */
+ export declare function bindConstantEditorHotkey<T extends object>(store: ConstantStore<T>, keyCode: Enum.KeyCode, options?: ConstantEditorOptions): () => void;
+diff --git a/out/editor.luau b/out/editor.luau
+index 238d596a1b1c8ef544db2932acd43020d21b9566..deba33c115b13b03e5a870f38157a95184a02a6d 100644
+--- a/out/editor.luau
++++ b/out/editor.luau
+@@ -1,25 +1,25 @@
+--- Compiled with roblox-ts v3.0.0
++-- Compiled with @isentinel/roblox-ts v4.0.11
+ local TS = _G[script]
+ local Iris = TS.import(script, TS.getModule(script, "@rbxts", "iris").src)
+ local _services = TS.import(script, TS.getModule(script, "@rbxts", "services"))
+ local RunService = _services.RunService
+ local UserInputService = _services.UserInputService
+ local createConstantUpdatePayload = TS.import(script, script.Parent, "bridge").createConstantUpdatePayload
+-local createConstantReplicationClient = TS.import(script, script.Parent, "replication").createConstantReplicationClient
+ local _registration = TS.import(script, script.Parent, "registration")
+ local createEditorId = _registration.createEditorId
+ local createStoreFromRegistration = _registration.createStoreFromRegistration
++local createConstantReplicationClient = TS.import(script, script.Parent, "replication").createConstantReplicationClient
+ local _search = TS.import(script, script.Parent, "search")
+ local getEditorSourceLabel = _search.getEditorSourceLabel
+ local normalizeSearchQuery = _search.normalizeSearchQuery
+ local rankEditorGroups = _search.rankEditorGroups
+-local _transport = TS.import(script, script.Parent, "transport")
+-local getOrCreateReplicatedEditorEvent = _transport.getOrCreateReplicatedEditorEvent
+-local isReplicatedEditorRegistrationPayload = _transport.isReplicatedEditorRegistrationPayload
+ local _serialize = TS.import(script, script.Parent, "serialize")
+ local formatValue = _serialize.formatValue
+ local serializeConstant = _serialize.serializeConstant
+ local serializedEquals = _serialize.serializedEquals
++local _transport = TS.import(script, script.Parent, "transport")
++local getOrCreateReplicatedEditorEvent = _transport.getOrCreateReplicatedEditorEvent
++local isReplicatedEditorRegistrationPayload = _transport.isReplicatedEditorRegistrationPayload
+ local irisInitialized = false
+ local sharedDisconnect
+ local sharedSearchState
+@@ -31,21 +31,21 @@ local function ensureIrisInitialized()
+ 		return nil
+ 	end
+ 	pcall(function()
+-		return Iris.Init()
++		Iris.Init()
+ 	end)
+ 	irisInitialized = true
+ end
+ local function createEditorWidgetStates()
+ 	return {
+-		numbers = {},
+ 		booleans = {},
+-		strings = {},
+-		colors = {},
+-		colorVectors = {},
+-		vectors = {},
+ 		cframePositions = {},
+ 		cframeRotations = {},
++		colors = {},
++		colorVectors = {},
++		numbers = {},
+ 		serializedValues = {},
++		strings = {},
++		vectors = {},
+ 	}
+ end
+ local function getOrCreateState(states, key, initialValue)
+@@ -164,12 +164,12 @@ function renderEditorScope(scopeLabel, editors, searchQuery)
+ 	end
+ 	Iris.End()
+ end
+-local emitPersist, finalizeEditorValue, syncWidgetState, renderWidget
++local emitPersist, finalizeEditorValue, syncWidgetState, renderEditorDefinition
+ function renderEditorGroup(group)
+ 	local editor = group.editor
+ 	Iris.PushId(editor.id)
+ 	Iris.Separator()
+-	Iris.Tree({ `{getEditorSourceLabel(editor.path)}` })
++	Iris.Tree({ getEditorSourceLabel(editor.path) })
+ 	local persistMode = editor.options.persistMode or "manual"
+ 	Iris.Text({ `Persist mode: {persistMode}` })
+ 	local _condition = persistMode == "manual"
+@@ -210,8 +210,8 @@ function renderEditorGroup(group)
+ 				continue
+ 			end
+ 			finalizeEditorValue(editor.store, name, {
+-				persistMode = persistMode,
+ 				dirtyNames = editor.dirtyNames,
++				persistMode = persistMode,
+ 			}, editor.options.onPersist)
+ 			syncWidgetState(`{editor.id}:{name}`, reappliedDefinition, editor.states)
+ 		end
+@@ -220,75 +220,111 @@ function renderEditorGroup(group)
+ 	for _, _binding in renderableDefinitions do
+ 		local name = _binding[1]
+ 		local definition = _binding[2]
+-		Iris.PushId(`{editor.id}:{name}`)
+-		Iris.Text({ `{name} ({definition.kind})` })
+-		if definition.defaultDrifted then
+-			Iris.Text({ "default changed since last persisted save" })
+-		end
+-		if persistMode == "manual" and editor.dirtyNames[name] ~= nil then
+-			Iris.Text({ "preview only" })
+-		end
+-		local _condition_1 = editor.options.allowEditing
+-		if _condition_1 == nil then
+-			_condition_1 = RunService:IsStudio()
+-		end
+-		if _condition_1 then
+-			local _exp = editor.store
+-			local _object = {}
+-			local _left = "numberStep"
+-			local _condition_2 = editor.options.numberStep
+-			if _condition_2 == nil then
+-				_condition_2 = 0.1
+-			end
+-			_object[_left] = _condition_2
+-			local _left_1 = "numberMin"
+-			local _condition_3 = editor.options.numberMin
+-			if _condition_3 == nil then
+-				_condition_3 = -1_000_000
+-			end
+-			_object[_left_1] = _condition_3
+-			local _left_2 = "numberMax"
+-			local _condition_4 = editor.options.numberMax
+-			if _condition_4 == nil then
+-				_condition_4 = 1_000_000
+-			end
+-			_object[_left_2] = _condition_4
+-			renderWidget(_exp, definition, _object, {
+-				persistMode = persistMode,
+-				dirtyNames = editor.dirtyNames,
+-			}, editor.states, editor.options.onPersist, editor.id)
+-		else
+-			Iris.Text({ "editing disabled" })
+-		end
+-		if definition.defaultDrifted and Iris.Button({ `Reapply Default {name}` }).clicked() then
+-			editor.store:reapplyDefault(name)
+-			finalizeEditorValue(editor.store, name, {
+-				persistMode = persistMode,
+-				dirtyNames = editor.dirtyNames,
+-			}, editor.options.onPersist)
+-			local reappliedDefinition = editor.store:getDefinitions()[name]
+-			syncWidgetState(`{editor.id}:{name}`, reappliedDefinition, editor.states)
+-		end
+-		if persistMode == "manual" and editor.dirtyNames[name] ~= nil and Iris.Button({ `Save {name}` }).clicked() then
+-			emitPersist(editor.store, name, definition.currentValue, definition.defaultValue, editor.options.onPersist)
+-			editor.dirtyNames[name] = nil
+-		end
+-		if Iris.Button({ `Reset {name}` }).clicked() then
+-			editor.store:resetValue(name)
+-			editor.dirtyNames[name] = nil
+-			local resetDefinition = editor.store:getDefinitions()[name]
+-			syncWidgetState(`{editor.id}:{name}`, resetDefinition, editor.states)
+-			if persistMode == "auto" then
+-				emitPersist(editor.store, name, resetDefinition.currentValue, resetDefinition.defaultValue, editor.options.onPersist)
+-			end
+-		end
+-		Iris.Text({ `Current: {formatValue(definition.currentValue)}` })
+-		Iris.Separator()
+-		Iris.PopId(`{editor.id}:{name}`)
++		renderEditorDefinition(editor, name, definition, persistMode)
+ 	end
+ 	Iris.End()
+ 	Iris.PopId(editor.id)
+ end
++local renderWidget
++function renderEditorDefinition(editor, name, definition, persistMode)
++	Iris.PushId(`{editor.id}:{name}`)
++	Iris.Text({ `{name} ({definition.kind})` })
++	if definition.defaultDrifted then
++		Iris.Text({ "default changed since last persisted save" })
++	end
++	local _condition = persistMode == "manual"
++	if _condition then
++		local _dirtyNames = editor.dirtyNames
++		local _name = name
++		_condition = _dirtyNames[_name] ~= nil
++	end
++	if _condition then
++		Iris.Text({ "preview only" })
++	end
++	local _condition_1 = editor.options.allowEditing
++	if _condition_1 == nil then
++		_condition_1 = RunService:IsStudio()
++	end
++	if _condition_1 then
++		local _exp = editor.store
++		local _exp_1 = definition
++		local _object = {}
++		local _left = "numberMax"
++		local _condition_2 = editor.options.numberMax
++		if _condition_2 == nil then
++			_condition_2 = 1_000_000
++		end
++		_object[_left] = _condition_2
++		local _left_1 = "numberMin"
++		local _condition_3 = editor.options.numberMin
++		if _condition_3 == nil then
++			_condition_3 = -1_000_000
++		end
++		_object[_left_1] = _condition_3
++		local _left_2 = "numberStep"
++		local _condition_4 = editor.options.numberStep
++		if _condition_4 == nil then
++			_condition_4 = 0.1
++		end
++		_object[_left_2] = _condition_4
++		renderWidget(_exp, _exp_1, _object, {
++			dirtyNames = editor.dirtyNames,
++			persistMode = persistMode,
++		}, editor.states, editor.options.onPersist, editor.id)
++	else
++		Iris.Text({ "editing disabled" })
++	end
++	if definition.defaultDrifted and Iris.Button({ `Reapply Default {name}` }).clicked() then
++		editor.store:reapplyDefault(name)
++		finalizeEditorValue(editor.store, name, {
++			dirtyNames = editor.dirtyNames,
++			persistMode = persistMode,
++		}, editor.options.onPersist)
++		local _exp = editor.store:getDefinitions()
++		local _name = name
++		local _condition_2 = _exp[_name]
++		if _condition_2 == nil then
++			_condition_2 = error(`Missing definition: {name}`)
++		end
++		local reappliedDefinition = _condition_2
++		syncWidgetState(`{editor.id}:{name}`, reappliedDefinition, editor.states)
++	end
++	local _condition_2 = persistMode == "manual"
++	if _condition_2 then
++		local _dirtyNames = editor.dirtyNames
++		local _name = name
++		_condition_2 = _dirtyNames[_name] ~= nil
++		if _condition_2 then
++			_condition_2 = Iris.Button({ `Save {name}` }).clicked()
++		end
++	end
++	if _condition_2 then
++		emitPersist(editor.store, name, definition.currentValue, definition.defaultValue, editor.options.onPersist)
++		local _dirtyNames = editor.dirtyNames
++		local _name = name
++		_dirtyNames[_name] = nil
++	end
++	if Iris.Button({ `Reset {name}` }).clicked() then
++		editor.store:resetValue(name)
++		local _dirtyNames = editor.dirtyNames
++		local _name = name
++		_dirtyNames[_name] = nil
++		local _exp = editor.store:getDefinitions()
++		local _name_1 = name
++		local _condition_3 = _exp[_name_1]
++		if _condition_3 == nil then
++			_condition_3 = error(`Missing definition: {name}`)
++		end
++		local resetDefinition = _condition_3
++		syncWidgetState(`{editor.id}:{name}`, resetDefinition, editor.states)
++		if persistMode == "auto" then
++			emitPersist(editor.store, name, resetDefinition.currentValue, resetDefinition.defaultValue, editor.options.onPersist)
++		end
++	end
++	Iris.Text({ `Current: {formatValue(definition.currentValue)}` })
++	Iris.Separator()
++	Iris.PopId(`{editor.id}:{name}`)
++end
+ local function getKeyCodeByName(name)
+ 	local _exp = Enum.KeyCode:GetEnumItems()
+ 	-- ▼ ReadonlyArray.find ▼
+@@ -307,11 +343,11 @@ local function getKeyCodeByName(name)
+ end
+ local function createReplicatedEditorOptions(payload, replication)
+ 	return {
+-		title = payload.title,
+-		persistMode = payload.persistMode,
+ 		onPersist = function(update)
+-			return replication:requestUpdate(update)
++			replication:requestUpdate(update)
+ 		end,
++		persistMode = payload.persistMode,
++		title = payload.title,
+ 	}
+ end
+ local bindConstantEditorHotkey
+@@ -341,12 +377,12 @@ local function ensureReplicatedClientEditorListenerInstalled()
+ 		end
+ 		local _id_1 = payload.id
+ 		local _arg1 = {
+-			store = mirrorStore,
+-			options = options,
+ 			disconnectHotkey = disconnectHotkey,
+ 			disconnectReplication = function()
+-				return replication:disconnect()
++				replication:disconnect()
+ 			end,
++			options = options,
++			store = mirrorStore,
+ 		}
+ 		replicatedClientEditors[_id_1] = _arg1
+ 	end)
+@@ -355,6 +391,9 @@ local function mountConstantEditor(store, options)
+ 	if options == nil then
+ 		options = {}
+ 	end
++	if not RunService:IsStudio() then
++		return function() end
++	end
+ 	ensureReplicatedClientEditorListenerInstalled()
+ 	local editorId = createEditorId(store:getScope(), store:getPersistPath(), store:getSourcePath())
+ 	local _result = replicatedClientEditors[editorId]
+@@ -368,12 +407,12 @@ local function mountConstantEditor(store, options)
+ 	local resolvedStore = _condition
+ 	local mountedEditorIds = {}
+ 	local _arg1 = {
++		dirtyNames = {},
+ 		id = editorId,
+-		path = store:getSourcePath(),
+-		store = resolvedStore,
+ 		options = options,
+-		dirtyNames = {},
++		path = store:getSourcePath(),
+ 		states = createEditorWidgetStates(),
++		store = resolvedStore,
+ 	}
+ 	registeredEditors[editorId] = _arg1
+ 	table.insert(mountedEditorIds, editorId)
+@@ -383,12 +422,12 @@ local function mountConstantEditor(store, options)
+ 				continue
+ 			end
+ 			local _arg1_1 = {
++				dirtyNames = {},
+ 				id = replicatedEditorId,
+-				path = replicatedEditor.store:getSourcePath(),
+-				store = replicatedEditor.store,
+ 				options = replicatedEditor.options,
+-				dirtyNames = {},
++				path = replicatedEditor.store:getSourcePath(),
+ 				states = createEditorWidgetStates(),
++				store = replicatedEditor.store,
+ 			}
+ 			registeredEditors[replicatedEditorId] = _arg1_1
+ 			table.insert(mountedEditorIds, replicatedEditorId)
+@@ -405,20 +444,27 @@ end
+ --[[
+ 	*
+ 	 * Binds a hotkey that toggles a mounted constant editor connection.
++	 *
++	 * @example
++	 * 	```ts
++	 * 	const cleanup = bindConstantEditorHotkey(store, Enum.KeyCode.F8, {
++	 * 		title: "Client Constants",
++	 * 	});
++	 * 	```;
++	 *
+ 	 * @param store - Constant store backing the editor.
+ 	 * @param keyCode - Keyboard key that toggles the editor.
+ 	 * @param options - Editor options passed through when mounting.
+ 	 * @returns Cleanup function that disconnects the hotkey and closes the editor.
+-	 * @example
+-	 * ```ts
+-	 * const cleanup = bindConstantEditorHotkey(store, Enum.KeyCode.F8, { title: "Client Constants" });
+-	 * ```
+ 	 
+ ]]
+ function bindConstantEditorHotkey(store, keyCode, options)
+ 	if options == nil then
+ 		options = {}
+ 	end
++	if not RunService:IsStudio() then
++		return function() end
++	end
+ 	ensureReplicatedClientEditorListenerInstalled()
+ 	local disconnectEditor
+ 	local inputConnection = UserInputService.InputBegan:Connect(function(input, processed)
+@@ -512,7 +558,6 @@ function syncWidgetState(key, definition, states)
+ 		local rotation = Vector3.new(math.deg(rx), math.deg(ry), math.deg(rz))
+ 		syncState(getOrCreateState(states.cframePositions, key, position), position)
+ 		syncState(getOrCreateState(states.cframeRotations, key, rotation), rotation)
+-		return nil
+ 	end
+ end
+ function renderWidget(store, definition, numberOptions, state, widgetStates, onPersist, widgetIdPrefix)
+@@ -595,7 +640,7 @@ function renderWidget(store, definition, numberOptions, state, widgetStates, onP
+ 	end
+ 	Iris.Text({ `{definition.name}: {formatValue(definition.currentValue)}` })
+ end
+-if RunService:IsClient() then
++if RunService:IsStudio() and RunService:IsClient() then
+ 	ensureReplicatedClientEditorListenerInstalled()
+ end
+ return {
+diff --git a/out/index.d.ts b/out/index.d.ts
+index 2c5f871996671c7133c2d49ebd42d9d39bd25c58..28c5ea24c615f9c557ef944acdec427d818b47b4 100644
+--- a/out/index.d.ts
++++ b/out/index.d.ts
+@@ -1,30 +1,62 @@
+-export type { AddConstant, ConfiguredConstantModule, ConstantDefinition, ConstantEditorOptions, ConstantPersistMode, ConstantScope, ConstantUpdatePayload, PersistedConstantFile, PersistedConstantGroup, PrimitiveKind, SerializedConstant, SupportedPrimitive, } from "./types";
++import type { AddConstant, ConfiguredConstantModule, ConstantDefinition, ConstantEditorOptions, ConstantScope, PersistedConstantGroup, SupportedPrimitive } from "./types";
++export { createConstantUpdatePayload, createMemoryUpdateSink, publishConstantUpdate, } from "./bridge";
++export { applyReplicationUpdate, type AutomaticConstantReplicationOptions, configureAutomaticConstantReplication, type ConstantReplicationClientHandle, type ConstantReplicationServerHandle, type ConstantReplicationServerOptions, createConstantReplicationClient, createConstantReplicationServer, } from "./replication";
++export { type EditorSearchInput, type EditorSearchResult, getEditorSourceLabel, normalizeSearchQuery, rankEditorGroups, } from "./search";
+ export { deserializeConstant, formatValue, inferKind, serializeConstant, serializedEquals, tryReadSerializedValue, } from "./serialize";
+-export { createConstantUpdatePayload, createMemoryUpdateSink, publishConstantUpdate } from "./bridge";
+-export { CONSTANT_TRANSPORT_EVENT_NAME, CONSTANT_REPLICATION_EVENT_NAME, getOrCreateReplicatedEditorEvent, getOrCreateReplicationEvent, connectBindableTransport, createBindableEventSink, getOrCreateTransportEvent, publishBindableTransport, } from "./transport";
+-export { applyReplicationUpdate, configureAutomaticConstantReplication, createConstantReplicationClient, createConstantReplicationServer, type AutomaticConstantReplicationOptions, type ConstantReplicationClientHandle, type ConstantReplicationServerHandle, type ConstantReplicationServerOptions, } from "./replication";
+-export { isConstantUpdatePayload } from "@lisachandra/constant-protocol";
+-export { getEditorSourceLabel, normalizeSearchQuery, rankEditorGroups, type EditorSearchInput, type EditorSearchResult, } from "./search";
+ export { ConstantStore } from "./store";
+-import type { AddConstant, ConfiguredConstantModule, ConstantDefinition, ConstantEditorOptions, ConstantScope, PersistedConstantGroup, SupportedPrimitive } from "./types";
++export { connectBindableTransport, CONSTANT_REPLICATION_EVENT_NAME, CONSTANT_TRANSPORT_EVENT_NAME, createBindableEventSink, getOrCreateReplicatedEditorEvent, getOrCreateReplicationEvent, getOrCreateTransportEvent, publishBindableTransport, } from "./transport";
++export type { AddConstant, ConfiguredConstantModule, ConstantDefinition, ConstantEditorOptions, ConstantPersistMode, ConstantScope, ConstantUpdatePayload, PersistedConstantFile, PersistedConstantGroup, PrimitiveKind, SerializedConstant, SupportedPrimitive, } from "./types";
++export { isConstantUpdatePayload } from "@lisachandra/constant-protocol";
++/**
++ * Derives a deterministic, noncryptographic group key from a source path and salt.
++ *
++ * Runtime hashing does not remove its source-path argument from the emitted bundle. To avoid
++ * shipping that path, derive the key in authoring/build tooling and embed only the result. Keep
++ * assigned keys and salt stable while persisted groups must match; changing either requires
++ * migrating current values and defaults. Without strict configuration, an unmatched group falls
++ * back to authored defaults. This helper is not a secrecy or authorization boundary.
++ *
++ * @param sourcePath - Source path to derive an opaque key from.
++ * @param salt - Stable identity input, not a secret or a rotating release seed.
++ * @returns Hex-encoded group key; callers must check for collisions.
++ */
++export declare function deriveConstantSourceKey(sourcePath: string, salt?: string): string;
+ /**
+  * Configures the shared persisted constant entrypoint for the current runtime environment.
++ *
+  * @param persistPath - The JSON path used by Studio persistence and replication metadata.
+  * @param persistModule - The imported persisted JSON module for this environment.
++ * @param editorSetup - Studio-only automatic editor presentation and hotkey options.
++ * @param options - With requireExplicitKeys, constructors reject missing, unconfigured, or
++ *   duplicate keys.
+  * @throws If called more than once for the same environment scope.
+  */
+ export declare function configureConstant(persistPath: string, persistModule: ConfiguredConstantModule, editorSetup?: {
+     keyCode?: Enum.KeyCode;
+     title?: string;
++}, options?: {
++    requireExplicitKeys?: boolean;
+ }): void;
+-export declare class Constant<T extends object = {}> {
+-    private readonly store;
++export declare class Constant<T extends object = object> {
++    private clientSnapshotQueued;
++    private clientSnapshotSeeded;
+     private readonly editorSetup;
+     private replicationClientHandle;
+     private replicationServerHandle;
+-    private clientSnapshotSeeded;
+-    private clientSnapshotQueued;
+-    constructor();
++    private readonly store;
++    /**
++     * Creates a constant group bound to this module's persisted entry.
++     *
++     * @param sourceKey - Explicit key for this module's persisted group. When omitted, the key is
++     *   recovered from the call stack (`debug.info(3, "s")`), which requires this module to remain
++     *   its own chunk. Build tooling that merges modules — a bundler inlining `require` targets —
++     *   must inject a key, because every merged module would otherwise report the enclosing chunk
++     *   and share a single group.
++     *
++     *   The value is used verbatim as the persisted key, so it need not be a source path: opaque or
++     *   hashed keys work as well, provided the persisted file uses the same key.
++     */
++    constructor(sourceKey?: string);
+     private ensureAutomaticServerReplication;
+     private getOrCreateClientReplicationHandle;
+     private seedClientReplicationSnapshot;
+@@ -35,15 +67,17 @@ export declare class Constant<T extends object = {}> {
+     getDefinitions(): ReadonlyMap<string, ConstantDefinition>;
+     subscribe(listener: (values: Readonly<T>) => void): () => void;
+     getScope(): ConstantScope;
+-    updateValue<K extends keyof T & string>(name: K, value: T[K] & SupportedPrimitive): void;
+-    resetValue<K extends keyof T & string>(name: K): void;
++    updateValue<K extends keyof T & string>(name: K, value: SupportedPrimitive & T[K]): void;
++    resetValue(name: keyof T & string): void;
+     /**
+      * Reapplies the current script default for a single constant as a live override.
++     *
+      * @param name - Constant name to reapply.
+      */
+-    reapplyDefault<K extends keyof T & string>(name: K): void;
++    reapplyDefault(name: keyof T & string): void;
+     /**
+      * Reapplies the current script defaults for all drifted constants as live overrides.
++     *
+      * @returns Names of constants that were reapplied.
+      */
+     reapplyDriftedDefaults(): ReadonlyArray<string>;
+@@ -52,14 +86,18 @@ export declare class Constant<T extends object = {}> {
+     mountEditor(options?: ConstantEditorOptions): () => void;
+     /**
+      * Binds a hotkey that toggles this constant editor open and closed.
++     *
++     * @example
++     * 	```ts
++     * 	const cleanup = constants.bindEditorHotkey(Enum.KeyCode.F8, {
++     * 		title: "Client Constants",
++     * 	});
++     * 	const disconnect = constants.subscribe((values) => print(values));
++     * 	```;
++     *
+      * @param keyCode - Keyboard key that toggles the editor.
+      * @param options - Editor options passed through when mounting.
+      * @returns Cleanup function that disconnects the hotkey and closes the editor.
+-     * @example
+-     * ```ts
+-     * const cleanup = constants.bindEditorHotkey(Enum.KeyCode.F8, { title: "Client Constants" });
+-     * const disconnect = constants.subscribe((values) => print(values));
+-     * ```
+      */
+     bindEditorHotkey(keyCode: Enum.KeyCode, options?: ConstantEditorOptions): () => void;
+ }
+diff --git a/out/init.luau b/out/init.luau
+index 39ec825fdb4cf77b771f766c29de3babf9fe4ce9..dec4aac73c768f4862aa0d4dc450d635c3b021ab 100644
+--- a/out/init.luau
++++ b/out/init.luau
+@@ -1,7 +1,29 @@
+--- Compiled with roblox-ts v3.0.0
++-- Compiled with @isentinel/roblox-ts v4.0.11
+ local TS = _G[script]
+ local exports = {}
+ local RunService = TS.import(script, TS.getModule(script, "@rbxts", "services")).RunService
++local createConstantUpdatePayload = TS.import(script, script, "bridge").createConstantUpdatePayload
++local _editor = TS.import(script, script, "editor")
++local bindConstantEditorHotkey = _editor.bindConstantEditorHotkey
++local mountConstantEditor = _editor.mountConstantEditor
++local _replication = TS.import(script, script, "replication")
++local createConstantReplicationClient = _replication.createConstantReplicationClient
++local createConstantReplicationServer = _replication.createConstantReplicationServer
++local ConstantStore = TS.import(script, script, "store").ConstantStore
++local createBindableEventSink = TS.import(script, script, "transport").createBindableEventSink
++local _bridge = TS.import(script, script, "bridge")
++exports.createConstantUpdatePayload = _bridge.createConstantUpdatePayload
++exports.createMemoryUpdateSink = _bridge.createMemoryUpdateSink
++exports.publishConstantUpdate = _bridge.publishConstantUpdate
++local _replication_1 = TS.import(script, script, "replication")
++exports.applyReplicationUpdate = _replication_1.applyReplicationUpdate
++exports.configureAutomaticConstantReplication = _replication_1.configureAutomaticConstantReplication
++exports.createConstantReplicationClient = _replication_1.createConstantReplicationClient
++exports.createConstantReplicationServer = _replication_1.createConstantReplicationServer
++local _search = TS.import(script, script, "search")
++exports.getEditorSourceLabel = _search.getEditorSourceLabel
++exports.normalizeSearchQuery = _search.normalizeSearchQuery
++exports.rankEditorGroups = _search.rankEditorGroups
+ local _serialize = TS.import(script, script, "serialize")
+ exports.deserializeConstant = _serialize.deserializeConstant
+ exports.formatValue = _serialize.formatValue
+@@ -9,45 +31,56 @@ exports.inferKind = _serialize.inferKind
+ exports.serializeConstant = _serialize.serializeConstant
+ exports.serializedEquals = _serialize.serializedEquals
+ exports.tryReadSerializedValue = _serialize.tryReadSerializedValue
+-local _bridge = TS.import(script, script, "bridge")
+-exports.createConstantUpdatePayload = _bridge.createConstantUpdatePayload
+-exports.createMemoryUpdateSink = _bridge.createMemoryUpdateSink
+-exports.publishConstantUpdate = _bridge.publishConstantUpdate
++exports.ConstantStore = TS.import(script, script, "store").ConstantStore
+ local _transport = TS.import(script, script, "transport")
+-exports.CONSTANT_TRANSPORT_EVENT_NAME = _transport.CONSTANT_TRANSPORT_EVENT_NAME
++exports.connectBindableTransport = _transport.connectBindableTransport
+ exports.CONSTANT_REPLICATION_EVENT_NAME = _transport.CONSTANT_REPLICATION_EVENT_NAME
++exports.CONSTANT_TRANSPORT_EVENT_NAME = _transport.CONSTANT_TRANSPORT_EVENT_NAME
++exports.createBindableEventSink = _transport.createBindableEventSink
+ exports.getOrCreateReplicatedEditorEvent = _transport.getOrCreateReplicatedEditorEvent
+ exports.getOrCreateReplicationEvent = _transport.getOrCreateReplicationEvent
+-exports.connectBindableTransport = _transport.connectBindableTransport
+-exports.createBindableEventSink = _transport.createBindableEventSink
+ exports.getOrCreateTransportEvent = _transport.getOrCreateTransportEvent
+ exports.publishBindableTransport = _transport.publishBindableTransport
+-local _replication = TS.import(script, script, "replication")
+-exports.applyReplicationUpdate = _replication.applyReplicationUpdate
+-exports.configureAutomaticConstantReplication = _replication.configureAutomaticConstantReplication
+-exports.createConstantReplicationClient = _replication.createConstantReplicationClient
+-exports.createConstantReplicationServer = _replication.createConstantReplicationServer
+ exports.isConstantUpdatePayload = TS.import(script, TS.getModule(script, "@lisachandra", "constant-protocol").out).isConstantUpdatePayload
+-local _search = TS.import(script, script, "search")
+-exports.getEditorSourceLabel = _search.getEditorSourceLabel
+-exports.normalizeSearchQuery = _search.normalizeSearchQuery
+-exports.rankEditorGroups = _search.rankEditorGroups
+-local _editor = TS.import(script, script, "editor")
+-local bindConstantEditorHotkey = _editor.bindConstantEditorHotkey
+-local mountConstantEditor = _editor.mountConstantEditor
+-exports.ConstantStore = TS.import(script, script, "store").ConstantStore
+-local ConstantStore = TS.import(script, script, "store").ConstantStore
+-local createConstantUpdatePayload = TS.import(script, script, "bridge").createConstantUpdatePayload
+-local createBindableEventSink = TS.import(script, script, "transport").createBindableEventSink
+-local _replication_1 = TS.import(script, script, "replication")
+-local createConstantReplicationClient = _replication_1.createConstantReplicationClient
+-local createConstantReplicationServer = _replication_1.createConstantReplicationServer
+ local configuredConstants = {}
+ local function getCurrentScope()
+ 	return if RunService:IsClient() then "client" else "server"
+ end
+ local function getCallerSourcePath()
+-	return `{(debug.info(3, "s"))}`
++	return (debug.info(3, "s"))
++end
++--[[
++	*
++	 * Derives a deterministic, noncryptographic group key from a source path and salt.
++	 *
++	 * Runtime hashing does not remove its source-path argument from the emitted bundle. To avoid
++	 * shipping that path, derive the key in authoring/build tooling and embed only the result. Keep
++	 * assigned keys and salt stable while persisted groups must match; changing either requires
++	 * migrating current values and defaults. Without strict configuration, an unmatched group falls
++	 * back to authored defaults. This helper is not a secrecy or authorization boundary.
++	 *
++	 * @param sourcePath - Source path to derive an opaque key from.
++	 * @param salt - Stable identity input, not a secret or a rotating release seed.
++	 * @returns Hex-encoded group key; callers must check for collisions.
++	 
++]]
++local function deriveConstantSourceKey(sourcePath, salt)
++	if salt == nil then
++		salt = ""
++	end
++	local input = `{salt}:{sourcePath}`
++	local hash = 0x811c9dc5
++	for index = 0, #input - 1 do
++		-- `index + 1` is always within the string, so the default is only for the type.
++		local code = string.byte(input, index + 1)
++		if code == nil then
++			code = 0
++		end
++		hash = bit32.bxor(hash, code)
++		-- FNV prime 16777619, applied in 32-bit space.
++		hash = bit32.band(hash * 0x01000193, 0xffffffff)
++	end
++	return string.format("%08x", hash)
+ end
+ local function normalizeConfiguredModule(persistModule)
+ 	return persistModule
+@@ -55,22 +88,36 @@ end
+ --[[
+ 	*
+ 	 * Configures the shared persisted constant entrypoint for the current runtime environment.
++	 *
+ 	 * @param persistPath - The JSON path used by Studio persistence and replication metadata.
+ 	 * @param persistModule - The imported persisted JSON module for this environment.
++	 * @param editorSetup - Studio-only automatic editor presentation and hotkey options.
++	 * @param options - With requireExplicitKeys, constructors reject missing, unconfigured, or
++	 *   duplicate keys.
+ 	 * @throws If called more than once for the same environment scope.
+ 	 
+ ]]
+-local function configureConstant(persistPath, persistModule, editorSetup)
++local function configureConstant(persistPath, persistModule, editorSetup, options)
++	if options == nil then
++		options = {}
++	end
+ 	local scope = getCurrentScope()
+ 	if configuredConstants[scope] ~= nil then
+ 		error(`configureConstant() has already been called for {scope} scope.`)
+ 	end
+-	local _arg1 = {
+-		persistPath = persistPath,
+-		persistedBySource = normalizeConfiguredModule(persistModule),
++	local _object = {
++		claimedKeys = {},
+ 		editorSetup = editorSetup,
++		persistedBySource = normalizeConfiguredModule(persistModule),
++		persistPath = persistPath,
+ 	}
+-	configuredConstants[scope] = _arg1
++	local _left = "requireExplicitKeys"
++	local _condition = options.requireExplicitKeys
++	if _condition == nil then
++		_condition = false
++	end
++	_object[_left] = _condition
++	configuredConstants[scope] = _object
+ end
+ local function getConfiguredConstantRuntime(scope)
+ 	local _scope = scope
+@@ -92,16 +139,33 @@ do
+ 		local self = setmetatable({}, Constant)
+ 		return self:constructor(...) or self
+ 	end
+-	function Constant:constructor()
+-		self.clientSnapshotSeeded = false
++	function Constant:constructor(sourceKey)
+ 		self.clientSnapshotQueued = false
++		self.clientSnapshotSeeded = false
+ 		local scope = getCurrentScope()
+-		local sourcePath = getCallerSourcePath()
+ 		local configured = getConfiguredConstantRuntime(scope)
+-		local persisted = configured.persistedBySource[sourcePath] or {}
++		if configured.requireExplicitKeys and (sourceKey == nil or #sourceKey == 0) then
++			error("Constant requires an explicit group key.")
++		end
++		local _condition = sourceKey
++		if _condition == nil then
++			_condition = getCallerSourcePath()
++		end
++		local sourcePath = _condition
++		local persistedGroup = configured.persistedBySource[sourcePath]
++		if configured.requireExplicitKeys then
++			if not persistedGroup then
++				error(`Missing configured constant group: {sourcePath}`)
++			end
++			if configured.claimedKeys[sourcePath] ~= nil then
++				error(`Duplicate constant group key: {sourcePath}`)
++			end
++			configured.claimedKeys[sourcePath] = true
++		end
++		local persisted = persistedGroup or {}
+ 		self.editorSetup = configured.editorSetup
+ 		self.store = ConstantStore.new(scope, persisted, configured.persistPath, sourcePath)
+-		if scope == "client" and configured.editorSetup then
++		if scope == "client" and RunService:IsStudio() and configured.editorSetup then
+ 			local _binding = configured.editorSetup
+ 			local keyCode = _binding.keyCode
+ 			if keyCode == nil then
+@@ -180,22 +244,24 @@ do
+ 			if replication then
+ 				self:seedClientReplicationSnapshot()
+ 				return function(payload)
+-					return replication:requestUpdate(payload)
++					replication:requestUpdate(payload)
+ 				end
+ 			end
+ 		end
+ 		if RunService:IsServer() then
+ 			local sink = createBindableEventSink()
+ 			return function(payload)
+-				return sink:publish(payload)
++				sink:publish(payload)
+ 			end
+ 		end
+ 		return nil
+ 	end
+ 	function Constant:add(name, defaultValue)
+ 		self.store:add(name, defaultValue)
+-		self:ensureAutomaticServerReplication()
+-		self:scheduleClientSnapshotSeed()
++		if RunService:IsStudio() then
++			self:ensureAutomaticServerReplication()
++			self:scheduleClientSnapshotSeed()
++		end
+ 		return self
+ 	end
+ 	function Constant:build()
+@@ -206,7 +272,7 @@ do
+ 	end
+ 	function Constant:subscribe(listener)
+ 		return self.store:subscribe(function()
+-			return listener(self.store:build())
++			listener(self.store:build())
+ 		end)
+ 	end
+ 	function Constant:getScope()
+@@ -234,6 +300,9 @@ do
+ 		if options == nil then
+ 			options = {}
+ 		end
++		if not RunService:IsStudio() then
++			return function() end
++		end
+ 		local _exp = self.store
+ 		local _object = table.clone(options)
+ 		setmetatable(_object, nil)
+@@ -244,6 +313,9 @@ do
+ 		if options == nil then
+ 			options = {}
+ 		end
++		if not RunService:IsStudio() then
++			return function() end
++		end
+ 		local _exp = self.store
+ 		local _exp_1 = keyCode
+ 		local _object = table.clone(options)
+@@ -252,6 +324,7 @@ do
+ 		return bindConstantEditorHotkey(_exp, _exp_1, _object)
+ 	end
+ end
++exports.deriveConstantSourceKey = deriveConstantSourceKey
+ exports.configureConstant = configureConstant
+ exports.Constant = Constant
+ return exports
+diff --git a/out/registration.d.ts b/out/registration.d.ts
+index 92cb228b553419e0331bacddb0a51e1fd51bfad0..f1e955993991cff09ccb88db430b57039965446c 100644
+--- a/out/registration.d.ts
++++ b/out/registration.d.ts
+@@ -2,8 +2,9 @@ import { ConstantStore } from "./store";
+ import type { ReplicatedEditorRegistrationPayload } from "./transport";
+ import type { ConstantScope, PersistedConstantGroup } from "./types";
+ /**
+- * Builds the editor id that identifies a constant store across the runtime
+- * and replication transport.
++ * Builds the editor id that identifies a constant store across the runtime and replication
++ * transport.
++ *
+  * @param scope - Client or server scope.
+  * @param persistPath - Persisted JSON path for the store.
+  * @param sourcePath - Source script path of the store.
+@@ -12,15 +13,16 @@ import type { ConstantScope, PersistedConstantGroup } from "./types";
+ export declare function createEditorId(scope: ConstantScope, persistPath: string, sourcePath: string): string;
+ /**
+  * Builds the persisted group shape from a replicated editor registration.
++ *
+  * @param payload - Registration payload received over the transport.
+  * @returns Persisted group with current values and defaults.
+  */
+ export declare function createPersistedFromRegistration(payload: ReplicatedEditorRegistrationPayload): PersistedConstantGroup;
+ /**
+- * Reconstructs a constant store from a replicated editor registration.
+- * Used by both the server relay and the client editor mirror so the two
+- * call sites cannot drift.
++ * Reconstructs a constant store from a replicated editor registration. Used by both the server
++ * relay and the client editor mirror so the two call sites cannot drift.
++ *
+  * @param payload - Registration payload received over the transport.
+  * @returns Store seeded with the registered definitions.
+  */
+-export declare function createStoreFromRegistration(payload: ReplicatedEditorRegistrationPayload): ConstantStore<object>;
++export declare function createStoreFromRegistration(payload: ReplicatedEditorRegistrationPayload): ConstantStore;
+diff --git a/out/registration.luau b/out/registration.luau
+index edd3a0064b777ac76e04fe72226f4fd99a007123..cb20c69d923113fa65611b9852fde0de67f4d930 100644
+--- a/out/registration.luau
++++ b/out/registration.luau
+@@ -1,11 +1,12 @@
+--- Compiled with roblox-ts v3.0.0
++-- Compiled with @isentinel/roblox-ts v4.0.11
+ local TS = _G[script]
+ local deserializeConstant = TS.import(script, script.Parent, "serialize").deserializeConstant
+ local ConstantStore = TS.import(script, script.Parent, "store").ConstantStore
+ --[[
+ 	*
+-	 * Builds the editor id that identifies a constant store across the runtime
+-	 * and replication transport.
++	 * Builds the editor id that identifies a constant store across the runtime and replication
++	 * transport.
++	 *
+ 	 * @param scope - Client or server scope.
+ 	 * @param persistPath - Persisted JSON path for the store.
+ 	 * @param sourcePath - Source script path of the store.
+@@ -18,25 +19,27 @@ end
+ --[[
+ 	*
+ 	 * Builds the persisted group shape from a replicated editor registration.
++	 *
+ 	 * @param payload - Registration payload received over the transport.
+ 	 * @returns Persisted group with current values and defaults.
+ 	 
+ ]]
+ local function createPersistedFromRegistration(payload)
++	local defaults = {}
+ 	local persisted = {
+-		_defaults = {},
++		_defaults = defaults,
+ 	}
+ 	for _, definition in payload.definitions do
+ 		persisted[definition.name] = definition.serializedCurrent
+-		persisted._defaults[definition.name] = definition.serializedDefault
++		defaults[definition.name] = definition.serializedDefault
+ 	end
+ 	return persisted
+ end
+ --[[
+ 	*
+-	 * Reconstructs a constant store from a replicated editor registration.
+-	 * Used by both the server relay and the client editor mirror so the two
+-	 * call sites cannot drift.
++	 * Reconstructs a constant store from a replicated editor registration. Used by both the server
++	 * relay and the client editor mirror so the two call sites cannot drift.
++	 *
+ 	 * @param payload - Registration payload received over the transport.
+ 	 * @returns Store seeded with the registered definitions.
+ 	 
+diff --git a/out/replication.d.ts b/out/replication.d.ts
+index 391efed2481f1d6a01060631b3363ce9ba3d4efd..57fd0f4837cdf6c486d0ddbf02430938ebff05dd 100644
+--- a/out/replication.d.ts
++++ b/out/replication.d.ts
+@@ -1,23 +1,24 @@
+ import { type ConstantUpdateSink } from "./bridge";
+-import { ConstantStore } from "./store";
++import type { ConstantStore } from "./store";
++import { type ReplicatedEditorRegistrationPayload } from "./transport";
+ import type { ConstantUpdatePayload } from "./types";
+ export interface ConstantReplicatedEditorOptions {
+     keyCode?: Enum.KeyCode;
+     title?: string;
+ }
+ export interface AutomaticConstantReplicationOptions {
+-    canEdit?: (player: Player, request: ConstantReplicationRequest, constant?: ConstantStore<object>) => boolean;
++    canEdit?: (player: Player, request: ConstantReplicationRequest, constant?: ConstantStore) => boolean;
++    /** Explicit permission to accept a client-authored group; omitted means deny. */
++    canRegister?: (player: Player, registration: ReplicatedEditorRegistrationPayload) => boolean;
+     editor?: ConstantReplicatedEditorOptions;
+ }
+-export interface ConstantReplicationRequest extends ConstantUpdatePayload {
+-}
+-export interface ConstantReplicationUpdate extends ConstantUpdatePayload {
+-}
++export type ConstantReplicationRequest = ConstantUpdatePayload;
++export type ConstantReplicationUpdate = ConstantUpdatePayload;
+ export interface ConstantReplicationServerOptions<T extends object = object> {
+-    syncOnPlayerAdded?: boolean;
+     canEdit?: (player: Player, request: ConstantReplicationRequest, constant: ConstantStore<T>) => boolean;
+-    onApprovedUpdate?: (player: Player, update: ConstantReplicationUpdate, constant: ConstantStore<T>) => void;
+     editor?: ConstantReplicatedEditorOptions;
++    onApprovedUpdate?: (player: Player, update: ConstantReplicationUpdate, constant: ConstantStore<T>) => void;
++    syncOnPlayerAdded?: boolean;
+ }
+ export declare function configureAutomaticConstantReplication(options?: AutomaticConstantReplicationOptions): void;
+ export interface ConstantReplicationServerHandle {
+@@ -25,9 +26,9 @@ export interface ConstantReplicationServerHandle {
+     disconnect(): void;
+ }
+ export interface ConstantReplicationClientHandle {
+-    requestUpdate(request: ConstantReplicationRequest): void;
+     createRequestSink(): ConstantUpdateSink;
+     disconnect(): void;
++    requestUpdate(request: ConstantReplicationRequest): void;
+ }
+ export declare function applyReplicationUpdate<T extends object>(constant: ConstantStore<T>, payload: ConstantReplicationUpdate): boolean;
+ export declare function createConstantReplicationServer<T extends object>(constant: ConstantStore<T>, options?: ConstantReplicationServerOptions<T>): ConstantReplicationServerHandle;
+diff --git a/out/replication.luau b/out/replication.luau
+index ad96026ba8e4892291dcabd0872b64946d4af726..674a41ab2007c8883b76bf446b7c2163f0719e4f 100644
+--- a/out/replication.luau
++++ b/out/replication.luau
+@@ -1,33 +1,62 @@
+--- Compiled with roblox-ts v3.0.0
++-- Compiled with @isentinel/roblox-ts v4.0.11
+ local TS = _G[script]
++local isReplicationPayload = TS.import(script, TS.getModule(script, "@lisachandra", "constant-protocol").out).isConstantUpdatePayload
+ local _services = TS.import(script, TS.getModule(script, "@rbxts", "services"))
+ local Players = _services.Players
+ local RunService = _services.RunService
+-local isReplicationPayload = TS.import(script, TS.getModule(script, "@lisachandra", "constant-protocol").out).isConstantUpdatePayload
+ local createConstantUpdatePayload = TS.import(script, script.Parent, "bridge").createConstantUpdatePayload
+ local _registration = TS.import(script, script.Parent, "registration")
+ local createEditorId = _registration.createEditorId
+ local createStoreFromRegistration = _registration.createStoreFromRegistration
+-local _transport = TS.import(script, script.Parent, "transport")
+-local getOrCreateReplicatedEditorEvent = _transport.getOrCreateReplicatedEditorEvent
+-local getOrCreateReplicationEvent = _transport.getOrCreateReplicationEvent
+-local isReplicatedEditorRegistrationPayload = _transport.isReplicatedEditorRegistrationPayload
++local _replicationValidation = TS.import(script, script.Parent, "replicationValidation")
++local isBoundedConstantUpdate = _replicationValidation.isBoundedConstantUpdate
++local isBoundedRegistration = _replicationValidation.isBoundedRegistration
+ local _serialize = TS.import(script, script.Parent, "serialize")
+ local deserializeConstant = _serialize.deserializeConstant
+ local inferKind = _serialize.inferKind
+ local serializeConstant = _serialize.serializeConstant
+ local serializedEquals = _serialize.serializedEquals
+ local tryReadSerializedValue = _serialize.tryReadSerializedValue
+-local createBindableEventSink = TS.import(script, script.Parent, "transport").createBindableEventSink
++local _transport = TS.import(script, script.Parent, "transport")
++local createBindableEventSink = _transport.createBindableEventSink
++local getOrCreateReplicatedEditorEvent = _transport.getOrCreateReplicatedEditorEvent
++local getOrCreateReplicationEvent = _transport.getOrCreateReplicationEvent
+ local automaticConstantReplicationOptions = {}
+ local automaticClientReplicationConnection
+ local automaticClientStores = {}
++local automaticClientOwners = {}
++local automaticPlayerRemovingConnection
++local requestBudgets = {}
++local function admitRequest(player, budgets)
++	if budgets == nil then
++		budgets = requestBudgets
++	end
++	local now = os.clock()
++	local _budgets = budgets
++	local _player = player
++	local budget = _budgets[_player]
++	if not budget or now - budget.start >= 1 then
++		budget = {
++			count = 0,
++			start = now,
++		}
++		local _budgets_1 = budgets
++		local _player_1 = player
++		local _budget = budget
++		_budgets_1[_player_1] = _budget
++	end
++	budget.count += 1
++	return budget.count <= 30
++end
+ local ensureAutomaticClientReplicationRelay
+ local function configureAutomaticConstantReplication(options)
+ 	if options == nil then
+ 		options = {}
+ 	end
+ 	automaticConstantReplicationOptions = options
++	table.clear(automaticClientStores)
++	table.clear(automaticClientOwners)
++	table.clear(requestBudgets)
+ 	ensureAutomaticClientReplicationRelay()
+ end
+ local function getAutomaticCanEdit(player, request, constant)
+@@ -37,21 +66,12 @@ local function getAutomaticCanEdit(player, request, constant)
+ 	end
+ 	local _condition = _result
+ 	if _condition == nil then
+-		_condition = true
++		_condition = false
+ 	end
+ 	return _condition
+ end
+ local function isReplicationBootstrapPayload(value)
+-	if not isReplicatedEditorRegistrationPayload(value) then
+-		return false
+-	end
+-	local payload = value
+-	local _condition = payload.persistPath == nil
+-	if not _condition then
+-		local _persistPath = payload.persistPath
+-		_condition = type(_persistPath) == "string"
+-	end
+-	return _condition
++	return isBoundedRegistration(value)
+ end
+ local function publishConstantSnapshot(constant)
+ 	local sink = createBindableEventSink()
+@@ -64,26 +84,98 @@ local function getStoreKey(sourcePath, persistPath)
+ 	if _condition == nil then
+ 		_condition = ""
+ 	end
+-	return `{_condition}:{sourcePath}`
++	local _exp = #_condition
++	local _condition_1 = persistPath
++	if _condition_1 == nil then
++		_condition_1 = ""
++	end
++	return `{_exp}:{_condition_1}{sourcePath}`
+ end
+ local applyReplicationUpdate
+ function ensureAutomaticClientReplicationRelay()
+-	if not RunService:IsServer() then
+-		return nil
++	local _result = automaticClientReplicationConnection
++	if _result ~= nil then
++		_result:Disconnect()
+ 	end
+-	if automaticClientReplicationConnection then
+-		automaticClientReplicationConnection:Disconnect()
+-		automaticClientReplicationConnection = nil
++	automaticClientReplicationConnection = nil
++	local _result_1 = automaticPlayerRemovingConnection
++	if _result_1 ~= nil then
++		_result_1:Disconnect()
++	end
++	automaticPlayerRemovingConnection = nil
++	if not RunService:IsServer() or not RunService:IsStudio() then
++		return nil
+ 	end
+ 	local requestEvent = getOrCreateReplicationEvent()
+ 	local updateEvent = getOrCreateReplicationEvent()
+ 	local editorEvent = getOrCreateReplicatedEditorEvent()
+ 	local persistSink = createBindableEventSink()
++	automaticPlayerRemovingConnection = Players.PlayerRemoving:Connect(function(player)
++		local _player = player
++		local _condition = automaticClientStores[_player]
++		if _condition == nil then
++			_condition = {}
++		end
++		for key in _condition do
++			automaticClientOwners[key] = nil
++		end
++		local _player_1 = player
++		automaticClientStores[_player_1] = nil
++		local _player_2 = player
++		requestBudgets[_player_2] = nil
++	end)
+ 	automaticClientReplicationConnection = requestEvent.OnServerEvent:Connect(function(player, payload)
++		if not admitRequest(player) then
++			return nil
++		end
+ 		if isReplicationBootstrapPayload(payload) then
++			local _result_2 = automaticConstantReplicationOptions.canRegister
++			if _result_2 ~= nil then
++				_result_2 = _result_2(player, payload)
++			end
++			local _condition = _result_2
++			if _condition == nil then
++				_condition = false
++			end
++			if not _condition then
++				return nil
++			end
++			if payload.id ~= createEditorId(payload.scope, payload.persistPath, payload.sourcePath) then
++				return nil
++			end
++			for _, definition in payload.definitions do
++				local current = deserializeConstant(definition.serializedCurrent, nil)
++				local fallback = deserializeConstant(definition.serializedDefault, nil)
++				if inferKind(current) ~= inferKind(fallback) or (current == nil and definition.serializedCurrent ~= nil) or (fallback == nil and definition.serializedDefault ~= nil) then
++					return nil
++				end
++			end
++			local key = getStoreKey(payload.sourcePath, payload.persistPath)
++			local _player = player
++			local _condition_1 = automaticClientStores[_player]
++			if _condition_1 == nil then
++				_condition_1 = {}
++			end
++			local stores = _condition_1
++			local _condition_2 = automaticClientOwners[key] ~= nil
++			if not _condition_2 then
++				-- ▼ ReadonlyMap.size ▼
++				local _size = 0
++				for _ in stores do
++					_size += 1
++				end
++				-- ▲ ReadonlyMap.size ▲
++				_condition_2 = _size >= 32
++			end
++			if _condition_2 then
++				return nil
++			end
+ 			local mirroredStore = createStoreFromRegistration(payload)
+-			local _arg0 = getStoreKey(payload.sourcePath, payload.persistPath)
+-			automaticClientStores[_arg0] = mirroredStore
++			stores[key] = mirroredStore
++			local _player_1 = player
++			automaticClientStores[_player_1] = stores
++			local _player_2 = player
++			automaticClientOwners[key] = _player_2
+ 			editorEvent:FireAllClients(payload)
+ 			publishConstantSnapshot(mirroredStore)
+ 			for name, definition in mirroredStore:getDefinitions() do
+@@ -91,7 +183,7 @@ function ensureAutomaticClientReplicationRelay()
+ 			end
+ 			return nil
+ 		end
+-		if not isReplicationPayload(payload) then
++		if not isReplicationPayload(payload) or not isBoundedConstantUpdate(payload) then
+ 			return nil
+ 		end
+ 		if payload.scope ~= "client" then
+@@ -100,17 +192,31 @@ function ensureAutomaticClientReplicationRelay()
+ 		if not getAutomaticCanEdit(player, payload) then
+ 			return nil
+ 		end
+-		local _arg0 = getStoreKey(payload.sourcePath, payload.persistPath)
+-		local mirroredStore = automaticClientStores[_arg0]
++		local _player = player
++		local _mirroredStore = automaticClientStores[_player]
++		if _mirroredStore ~= nil then
++			local _arg0 = getStoreKey(payload.sourcePath, payload.persistPath)
++			_mirroredStore = _mirroredStore[_arg0]
++		end
++		local mirroredStore = _mirroredStore
+ 		if not mirroredStore then
+ 			return nil
+ 		end
+ 		if not getAutomaticCanEdit(player, payload, mirroredStore) then
+ 			return nil
+ 		end
+-		applyReplicationUpdate(mirroredStore, payload)
+-		persistSink:publish(payload)
+-		updateEvent:FireAllClients(payload)
++		if not applyReplicationUpdate(mirroredStore, payload) then
++			return nil
++		end
++		local _exp = mirroredStore:getDefinitions()
++		local _name = payload.name
++		local definition = _exp[_name]
++		if not definition then
++			return nil
++		end
++		local approved = createConstantUpdatePayload(mirroredStore:getScope(), payload.name, definition.currentValue, definition.defaultValue, mirroredStore:getSourcePath(), mirroredStore:getPersistPath())
++		persistSink:publish(approved)
++		updateEvent:FireAllClients(approved)
+ 	end)
+ end
+ local function canApplySerializedValue(definition, serializedValue)
+@@ -149,8 +255,8 @@ local function createReplicatedEditorRegistrationPayload(constant, editor)
+ 	for name, definition in constant:getDefinitions() do
+ 		local _arg0 = {
+ 			name = name,
+-			serializedDefault = serializeConstant(definition.defaultValue),
+ 			serializedCurrent = serializeConstant(definition.currentValue),
++			serializedDefault = serializeConstant(definition.defaultValue),
+ 		}
+ 		table.insert(definitions, _arg0)
+ 	end
+@@ -165,35 +271,41 @@ local function createReplicatedEditorRegistrationPayload(constant, editor)
+ 	local keyCode = _condition
+ 	local _object = {
+ 		action = "register",
++		definitions = definitions,
+ 		id = createEditorId(constant:getScope(), constant:getPersistPath(), constant:getSourcePath()),
+-		scope = constant:getScope(),
+-		sourcePath = constant:getSourcePath(),
+-		persistPath = constant:getPersistPath(),
+ 	}
+-	local _left = "title"
+-	local _result_1 = editor
++	local _left = "keyCodeName"
++	local _result_1 = keyCode
+ 	if _result_1 ~= nil then
+-		_result_1 = _result_1.title
++		_result_1 = _result_1.Name
+ 	end
+-	local _condition_1 = _result_1
+-	if _condition_1 == nil then
+-		_condition_1 = "Constants"
+-	end
+-	_object[_left] = _condition_1
++	_object[_left] = _result_1
+ 	_object.persistMode = if constant:getScope() == "server" then "auto" else "manual"
+-	local _left_1 = "keyCodeName"
+-	local _result_2 = keyCode
++	_object.persistPath = constant:getPersistPath()
++	_object.scope = constant:getScope()
++	_object.sourcePath = constant:getSourcePath()
++	local _left_1 = "title"
++	local _result_2 = editor
+ 	if _result_2 ~= nil then
+-		_result_2 = _result_2.Name
++		_result_2 = _result_2.title
+ 	end
+-	_object[_left_1] = _result_2
+-	_object.definitions = definitions
++	local _condition_1 = _result_2
++	if _condition_1 == nil then
++		_condition_1 = "Constants"
++	end
++	_object[_left_1] = _condition_1
+ 	return _object
+ end
+ local function createConstantReplicationServer(constant, options)
+ 	if options == nil then
+ 		options = {}
+ 	end
++	if not RunService:IsStudio() then
++		return {
++			broadcastAll = function(self) end,
++			disconnect = function(self) end,
++		}
++	end
+ 	local requestEvent = getOrCreateReplicationEvent()
+ 	local updateEvent = getOrCreateReplicationEvent()
+ 	local editorEvent = getOrCreateReplicatedEditorEvent()
+@@ -215,8 +327,13 @@ local function createConstantReplicationServer(constant, options)
+ 			end
+ 		end
+ 	end
++	local budgets = {}
++	local budgetCleanup = Players.PlayerRemoving:Connect(function(player)
++		local _player = player
++		budgets[_player] = nil
++	end)
+ 	local requestConnection = requestEvent.OnServerEvent:Connect(function(player, payload)
+-		if not isReplicationPayload(payload) then
++		if not admitRequest(player, budgets) or not isReplicationPayload(payload) or not isBoundedConstantUpdate(payload) then
+ 			return nil
+ 		end
+ 		if payload.scope ~= constant:getScope() then
+@@ -254,7 +371,7 @@ local function createConstantReplicationServer(constant, options)
+ 		_condition = true
+ 	end
+ 	local playerConnection = if _condition then Players.PlayerAdded:Connect(function(player)
+-		return broadcastAll(player)
++		broadcastAll(player)
+ 	end) else nil
+ 	return {
+ 		broadcastAll = function(self, player)
+@@ -269,18 +386,46 @@ local function createConstantReplicationServer(constant, options)
+ 			if _result ~= nil then
+ 				_result:Disconnect()
+ 			end
++			budgetCleanup:Disconnect()
++			table.clear(budgets)
+ 		end,
+ 	}
+ end
+ local function createConstantReplicationClient(constant)
++	if not RunService:IsStudio() then
++		return {
++			createRequestSink = function(self)
++				return {
++					publish = function(self) end,
++				}
++			end,
++			disconnect = function(self) end,
++			requestUpdate = function(self) end,
++		}
++	end
+ 	local requestEvent = getOrCreateReplicationEvent()
+ 	local updateEvent = getOrCreateReplicationEvent()
+ 	local bootstrapPayload = createReplicatedEditorRegistrationPayload(constant, automaticConstantReplicationOptions.editor)
+ 	local sendBootstrap = function()
+-		return requestEvent:FireServer(bootstrapPayload)
++		requestEvent:FireServer(bootstrapPayload)
+ 	end
+ 	local disconnected = false
+ 	local bootstrapSynchronized = false
++	local publishRequest = function(request)
++		if not isReplicationPayload(request) then
++			return nil
++		end
++		if request.scope ~= constant:getScope() then
++			return nil
++		end
++		if request.sourcePath ~= constant:getSourcePath() then
++			return nil
++		end
++		if request.persistPath ~= constant:getPersistPath() then
++			return nil
++		end
++		requestEvent:FireServer(request)
++	end
+ 	local updateConnection = updateEvent.OnClientEvent:Connect(function(payload)
+ 		if not isReplicationPayload(payload) then
+ 			return nil
+@@ -301,26 +446,10 @@ local function createConstantReplicationClient(constant)
+ 	end)
+ 	sendBootstrap()
+ 	return {
+-		requestUpdate = function(self, request)
+-			if not isReplicationPayload(request) then
+-				return nil
+-			end
+-			if request.scope ~= constant:getScope() then
+-				return nil
+-			end
+-			if request.sourcePath ~= constant:getSourcePath() then
+-				return nil
+-			end
+-			if request.persistPath ~= constant:getPersistPath() then
+-				return nil
+-			end
+-			requestEvent:FireServer(request)
+-		end,
+ 		createRequestSink = function(self)
+-			local handle = self
+ 			return {
+ 				publish = function(self, payload)
+-					return handle:requestUpdate(payload)
++					publishRequest(payload)
+ 				end,
+ 			}
+ 		end,
+@@ -328,6 +457,9 @@ local function createConstantReplicationClient(constant)
+ 			disconnected = true
+ 			updateConnection:Disconnect()
+ 		end,
++		requestUpdate = function(self, request)
++			publishRequest(request)
++		end,
+ 	}
+ end
+ return {
+diff --git a/out/replicationValidation.d.ts b/out/replicationValidation.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..891b9ba7759ccfeeb355d332f6c4489aa32d58b1
+--- /dev/null
++++ b/out/replicationValidation.d.ts
+@@ -0,0 +1,9 @@
++import type { ReplicatedEditorRegistrationPayload } from "./transport";
++import type { ConstantUpdatePayload, SerializedConstant } from "./types";
++export declare const MAX_REGISTRATION_DEFINITIONS = 128;
++/** Validate the complete tagged value before constructors or JSON serialization can see it. */
++export declare function isBoundedSerializedConstant(value: unknown): value is SerializedConstant;
++/** Bound identity strings and values on incoming update requests. */
++export declare function isBoundedConstantUpdate(payload: ConstantUpdatePayload): boolean;
++/** A registration is a bounded client schema, not merely an object with action="register". */
++export declare function isBoundedRegistration(value: unknown): value is ReplicatedEditorRegistrationPayload;
+diff --git a/out/replicationValidation.luau b/out/replicationValidation.luau
+new file mode 100644
+index 0000000000000000000000000000000000000000..d65bd2149a8243aa6f468418a46fc3c238b96628
+--- /dev/null
++++ b/out/replicationValidation.luau
+@@ -0,0 +1,137 @@
++-- Compiled with @isentinel/roblox-ts v4.0.11
++local MAX_TEXT_LENGTH = 512
++local MAX_REGISTRATION_DEFINITIONS = 128
++local function hasOnlyKeys(value, allowed)
++	for key in pairs(value) do
++		if not (type(key) == "string") or not (table.find(allowed, key) ~= nil) then
++			return false
++		end
++	end
++	return true
++end
++local function isValidText(value)
++	local length = utf8.len(value)
++	return type(length) == "number"
++end
++local function isBoundedText(value)
++	local _value = value
++	local _condition = type(_value) == "string"
++	if _condition then
++		_condition = #value > 0 and #value <= MAX_TEXT_LENGTH and isValidText(value)
++	end
++	return _condition
++end
++local function isDenseArray(value, length)
++	local count = 0
++	for key in pairs(value) do
++		if not (type(key) == "number") or key < 1 or key > length or key % 1 ~= 0 then
++			return false
++		end
++		count += 1
++		if count > length then
++			return false
++		end
++	end
++	return count == length
++end
++--* Validate the complete tagged value before constructors or JSON serialization can see it. 
++local function isBoundedSerializedConstant(value)
++	local _condition = value == nil
++	if not _condition then
++		local _value = value
++		_condition = type(_value) == "boolean"
++	end
++	if _condition then
++		return true
++	end
++	local _value = value
++	if type(_value) == "number" then
++		return math.abs(value) < math.huge
++	end
++	local _value_1 = value
++	if type(_value_1) == "string" then
++		return #value <= 4096 and isValidText(value)
++	end
++	local _value_2 = value
++	if not (type(_value_2) == "table") then
++		return false
++	end
++	local tagged = value
++	if tagged.type == "EnumItem" then
++		return hasOnlyKeys(value, { "type", "enum", "item" }) and isBoundedText(tagged.enum) and isBoundedText(tagged.item)
++	end
++	local length = if tagged.type == "CFrame" then 12 elseif tagged.type == "Color3" or tagged.type == "Vector3" then 3 else 0
++	local _condition_1 = length == 0 or not hasOnlyKeys(value, { "type", "value" })
++	if not _condition_1 then
++		local _value_3 = tagged.value
++		_condition_1 = not (type(_value_3) == "table")
++		if not _condition_1 then
++			_condition_1 = not isDenseArray(tagged.value, length)
++		end
++	end
++	if _condition_1 then
++		return false
++	end
++	for _, entry in tagged.value do
++		if type(entry) == "number" and math.abs(entry) < math.huge then
++			continue
++		end
++		return false
++	end
++	return true
++end
++--* Bound identity strings and values on incoming update requests. 
++local function isBoundedConstantUpdate(payload)
++	return hasOnlyKeys(payload, { "name", "scope", "persistPath", "sourcePath", "serializedValue", "serializedDefault" }) and isBoundedText(payload.name) and isBoundedText(payload.sourcePath) and (payload.persistPath == nil or isBoundedText(payload.persistPath)) and isBoundedSerializedConstant(payload.serializedValue) and isBoundedSerializedConstant(payload.serializedDefault)
++end
++--* A registration is a bounded client schema, not merely an object with action="register". 
++local function isBoundedRegistration(value)
++	local _value = value
++	if not (type(_value) == "table") then
++		return false
++	end
++	local payload = value
++	local _condition = not hasOnlyKeys(value, { "action", "scope", "id", "sourcePath", "persistPath", "title", "keyCodeName", "persistMode", "definitions" }) or payload.action ~= "register" or payload.scope ~= "client" or not isBoundedText(payload.id) or not isBoundedText(payload.sourcePath) or not isBoundedText(payload.persistPath) or (payload.title ~= nil and not isBoundedText(payload.title)) or (payload.keyCodeName ~= nil and not isBoundedText(payload.keyCodeName))
++	if not _condition then
++		local _condition_1 = payload.persistMode ~= nil
++		if _condition_1 then
++			local _persistMode = payload.persistMode
++			_condition_1 = not (table.find({ "auto", "manual" }, _persistMode) ~= nil)
++		end
++		_condition = _condition_1
++		if not _condition then
++			local _definitions = payload.definitions
++			_condition = not (type(_definitions) == "table")
++		end
++	end
++	if _condition then
++		return false
++	end
++	local length = #payload.definitions
++	if length == 0 or length > MAX_REGISTRATION_DEFINITIONS or not isDenseArray(payload.definitions, length) then
++		return false
++	end
++	local names = {}
++	for _, definition in payload.definitions do
++		local _condition_1 = not (type(definition) == "table") or not hasOnlyKeys(definition, { "name", "serializedCurrent", "serializedDefault" }) or not isBoundedText(definition.name)
++		if not _condition_1 then
++			local _name = definition.name
++			_condition_1 = names[_name] ~= nil
++			if not _condition_1 then
++				_condition_1 = not isBoundedSerializedConstant(definition.serializedCurrent) or not isBoundedSerializedConstant(definition.serializedDefault)
++			end
++		end
++		if _condition_1 then
++			return false
++		end
++		local _name = definition.name
++		names[_name] = true
++	end
++	return true
++end
++return {
++	isBoundedSerializedConstant = isBoundedSerializedConstant,
++	isBoundedConstantUpdate = isBoundedConstantUpdate,
++	isBoundedRegistration = isBoundedRegistration,
++	MAX_REGISTRATION_DEFINITIONS = MAX_REGISTRATION_DEFINITIONS,
++}
+diff --git a/out/search.d.ts b/out/search.d.ts
+index b2a2c0e65ff869d5c42f83f44e1dfff34ba7c321..16aecb4112e64f910d578bc4f6f842db9c87631c 100644
+--- a/out/search.d.ts
++++ b/out/search.d.ts
+@@ -1,7 +1,7 @@
+ import type { ConstantDefinition } from "./types";
+ /**
+- * Minimal editor shape the search module ranks.
+- * Anything with a script path and a definitions map can be searched.
++ * Minimal editor shape the search module ranks. Anything with a script path and a definitions map
++ * can be searched.
+  */
+ export interface EditorSearchInput {
+     readonly path: string;
+@@ -10,35 +10,37 @@ export interface EditorSearchInput {
+     };
+ }
+ /**
+- * One editor group after ranking: the editor, the definitions to render,
+- * and the score that placed it.
++ * One editor group after ranking: the editor, the definitions to render, and the score that placed
++ * it.
+  */
+ export interface EditorSearchResult<T extends EditorSearchInput> {
+-    readonly editor: T;
+     readonly definitions: ReadonlyArray<[string, ConstantDefinition]>;
+-    readonly score: number;
++    readonly editor: T;
+     readonly hasDefinitionMatches: boolean;
++    readonly score: number;
+ }
+ /**
+  * Strips a leading `game.` prefix from an editor source path for display.
++ *
+  * @param path - Full source path, e.g. `game.ReplicatedStorage.Config`.
+  * @returns Path without the `game.` prefix.
+  */
+ export declare function getEditorSourceLabel(path: string): string;
+ /**
+  * Normalizes a search query by trimming surrounding whitespace.
++ *
+  * @param query - Raw query from the search input.
+  * @returns Trimmed query; whitespace-only input becomes `""`.
+  */
+ export declare function normalizeSearchQuery(query: string): string;
+ /**
+- * Ranks editors and their definitions for a search query.
+- * Whitespace-only queries behave like an empty query (everything shows).
+- * Groups with definition matches rank above script-label-only matches; ties
+- * are broken by score, then by script label, so ordering never flickers.
++ * Ranks editors and their definitions for a search query. Whitespace-only queries behave like an
++ * empty query (everything shows). Groups with definition matches rank above script-label-only
++ * matches; ties are broken by score, then by script label, so ordering never flickers.
++ *
++ * @template T - Concrete editor type; must satisfy {@link EditorSearchInput}.
+  * @param editors - Editors to search across.
+  * @param query - Raw query; trimmed before use.
+  * @returns Renderable editor groups in display order.
+- * @template T - Concrete editor type; must satisfy {@link EditorSearchInput}.
+  */
+ export declare function rankEditorGroups<T extends EditorSearchInput>(editors: ReadonlyArray<T>, query: string): Array<EditorSearchResult<T>>;
+diff --git a/out/search.luau b/out/search.luau
+index 36aad6d0ee1a68b09a4383c2b4efe8b7578f9d7f..9e700086c619cc14c38d7db44acb8743dd1ad0fd 100644
+--- a/out/search.luau
++++ b/out/search.luau
+@@ -1,127 +1,132 @@
+--- Compiled with roblox-ts v3.0.0
++-- Compiled with @isentinel/roblox-ts v4.0.11
+ --[[
+ 	*
+-	 * Minimal editor shape the search module ranks.
+-	 * Anything with a script path and a definitions map can be searched.
++	 * Minimal editor shape the search module ranks. Anything with a script path and a definitions map
++	 * can be searched.
+ 	 
+ ]]
+ --[[
+ 	*
+-	 * One editor group after ranking: the editor, the definitions to render,
+-	 * and the score that placed it.
++	 * One editor group after ranking: the editor, the definitions to render, and the score that placed
++	 * it.
++	 
++]]
++--[[
++	
++	 * Accent folding table: accented Latin letters map to their ASCII base.
++	 * Both cases are folded before `string.lower` because Luau only lowercases ASCII.
+ 	 
+ ]]
+--- Accent folding table: accented Latin letters map to their ASCII base.
+--- Both cases are folded before `string.lower` because Luau only lowercases ASCII.
+ local ACCENT_FOLD = {
+ 	["Á"] = "A",
+-	["À"] = "A",
+-	["Â"] = "A",
+-	["Ä"] = "A",
+-	["Ã"] = "A",
+-	["Å"] = "A",
+-	["Ā"] = "A",
+-	["Ă"] = "A",
+-	["Ą"] = "A",
+ 	["á"] = "a",
++	["À"] = "A",
+ 	["à"] = "a",
++	["Ă"] = "A",
++	["ă"] = "a",
++	["Â"] = "A",
+ 	["â"] = "a",
++	["Å"] = "A",
++	["å"] = "a",
++	["Ä"] = "A",
+ 	["ä"] = "a",
++	["Ã"] = "A",
+ 	["ã"] = "a",
+-	["å"] = "a",
+-	["ā"] = "a",
+-	["ă"] = "a",
++	["Ą"] = "A",
+ 	["ą"] = "a",
++	["Ā"] = "A",
++	["ā"] = "a",
++	["Ć"] = "C",
++	["ć"] = "c",
++	["Č"] = "C",
++	["č"] = "c",
++	["Ç"] = "C",
++	["ç"] = "c",
+ 	["É"] = "E",
+-	["È"] = "E",
+-	["Ê"] = "E",
+-	["Ë"] = "E",
+-	["Ē"] = "E",
+-	["Ĕ"] = "E",
+-	["Ė"] = "E",
+-	["Ę"] = "E",
+-	["Ě"] = "E",
+ 	["é"] = "e",
++	["È"] = "E",
+ 	["è"] = "e",
++	["Ĕ"] = "E",
++	["ĕ"] = "e",
++	["Ê"] = "E",
+ 	["ê"] = "e",
++	["Ě"] = "E",
++	["ě"] = "e",
++	["Ë"] = "E",
+ 	["ë"] = "e",
+-	["ē"] = "e",
+-	["ĕ"] = "e",
++	["Ė"] = "E",
+ 	["ė"] = "e",
++	["Ę"] = "E",
+ 	["ę"] = "e",
+-	["ě"] = "e",
++	["Ē"] = "E",
++	["ē"] = "e",
+ 	["Í"] = "I",
+-	["Ì"] = "I",
+-	["Î"] = "I",
+-	["Ï"] = "I",
+-	["Ī"] = "I",
+-	["Ĭ"] = "I",
+-	["Į"] = "I",
+ 	["í"] = "i",
++	["Ì"] = "I",
+ 	["ì"] = "i",
++	["Ĭ"] = "I",
++	["ĭ"] = "i",
++	["Î"] = "I",
+ 	["î"] = "i",
++	["Ï"] = "I",
+ 	["ï"] = "i",
+-	["ī"] = "i",
+-	["ĭ"] = "i",
++	["Į"] = "I",
+ 	["į"] = "i",
++	["Ī"] = "I",
++	["ī"] = "i",
++	["Ń"] = "N",
++	["ń"] = "n",
++	["Ň"] = "N",
++	["ň"] = "n",
++	["Ñ"] = "N",
++	["ñ"] = "n",
+ 	["Ó"] = "O",
++	["ó"] = "o",
+ 	["Ò"] = "O",
++	["ò"] = "o",
++	["Ŏ"] = "O",
++	["ŏ"] = "o",
+ 	["Ô"] = "O",
+-	["Õ"] = "O",
++	["ô"] = "o",
+ 	["Ö"] = "O",
+-	["Ø"] = "O",
+-	["Ō"] = "O",
+-	["Ŏ"] = "O",
++	["ö"] = "o",
+ 	["Ő"] = "O",
+-	["ó"] = "o",
+-	["ò"] = "o",
+-	["ô"] = "o",
++	["ő"] = "o",
++	["Õ"] = "O",
+ 	["õ"] = "o",
+-	["ö"] = "o",
++	["Ø"] = "O",
+ 	["ø"] = "o",
++	["Ō"] = "O",
+ 	["ō"] = "o",
+-	["ŏ"] = "o",
+-	["ő"] = "o",
++	["Š"] = "S",
++	["š"] = "s",
+ 	["Ú"] = "U",
+-	["Ù"] = "U",
+-	["Û"] = "U",
+-	["Ü"] = "U",
+-	["Ū"] = "U",
+-	["Ŭ"] = "U",
+-	["Ű"] = "U",
+-	["Ů"] = "U",
+ 	["ú"] = "u",
++	["Ù"] = "U",
+ 	["ù"] = "u",
++	["Ŭ"] = "U",
++	["ŭ"] = "u",
++	["Û"] = "U",
+ 	["û"] = "u",
++	["Ů"] = "U",
++	["ů"] = "u",
++	["Ü"] = "U",
+ 	["ü"] = "u",
+-	["ū"] = "u",
+-	["ŭ"] = "u",
++	["Ű"] = "U",
+ 	["ű"] = "u",
+-	["ů"] = "u",
++	["Ū"] = "U",
++	["ū"] = "u",
+ 	["Ý"] = "Y",
+-	["Ÿ"] = "Y",
+ 	["ý"] = "y",
++	["Ÿ"] = "Y",
+ 	["ÿ"] = "y",
+-	["Ç"] = "C",
+-	["Ć"] = "C",
+-	["Č"] = "C",
+-	["ç"] = "c",
+-	["ć"] = "c",
+-	["č"] = "c",
+-	["Ñ"] = "N",
+-	["Ń"] = "N",
+-	["Ň"] = "N",
+-	["ñ"] = "n",
+-	["ń"] = "n",
+-	["ň"] = "n",
+-	["Š"] = "S",
+-	["š"] = "s",
+ 	["Ž"] = "Z",
+ 	["ž"] = "z",
+ }
+ --[[
+ 	*
+ 	 * Folds a string for comparison: accent-stripped, then ASCII-lowercased.
++	 *
+ 	 * @param input - String to fold.
+ 	 * @returns Folded string safe for fuzzy scoring.
+ 	 
+@@ -141,6 +146,7 @@ end
+ --[[
+ 	*
+ 	 * Converts a string into folded Unicode code points for scoring.
++	 *
+ 	 * @param input - String to convert.
+ 	 * @returns Array of folded code points.
+ 	 
+@@ -155,6 +161,7 @@ end
+ --[[
+ 	*
+ 	 * Strips a leading `game.` prefix from an editor source path for display.
++	 *
+ 	 * @param path - Full source path, e.g. `game.ReplicatedStorage.Config`.
+ 	 * @returns Path without the `game.` prefix.
+ 	 
+@@ -165,6 +172,7 @@ end
+ --[[
+ 	*
+ 	 * Normalizes a search query by trimming surrounding whitespace.
++	 *
+ 	 * @param query - Raw query from the search input.
+ 	 * @returns Trimmed query; whitespace-only input becomes `""`.
+ 	 
+@@ -174,10 +182,10 @@ local function normalizeSearchQuery(query)
+ end
+ --[[
+ 	*
+-	 * Scores how well a query matches a term as an ordered subsequence.
+-	 * Matching is case- and accent-insensitive and operates on code points, so
+-	 * non-ASCII names match correctly. Consecutive matches score higher; a query
+-	 * character that cannot be matched returns `0`.
++	 * Scores how well a query matches a term as an ordered subsequence. Matching is case- and
++	 * accent-insensitive and operates on code points, so non-ASCII names match correctly. Consecutive
++	 * matches score higher; a query character that cannot be matched returns `0`.
++	 *
+ 	 * @param term - Candidate string (constant name or editor label).
+ 	 * @param query - Normalized search query.
+ 	 * @returns Positive match score, or `0` when the query does not match.
+@@ -217,6 +225,7 @@ end
+ --[[
+ 	*
+ 	 * Compares two names for deterministic ordering: case-insensitive, then raw.
++	 *
+ 	 * @param left - First name.
+ 	 * @param right - Second name.
+ 	 * @returns `true` when `left` sorts before `right`.
+@@ -233,6 +242,7 @@ end
+ --[[
+ 	*
+ 	 * Returns all definitions of an editor sorted deterministically by name.
++	 *
+ 	 * @param editor - Editor whose definitions to sort.
+ 	 * @returns Name/definition pairs in name order.
+ 	 
+@@ -251,6 +261,7 @@ end
+ --[[
+ 	*
+ 	 * Returns matching definitions of an editor ranked by score, then by name.
++	 *
+ 	 * @param editor - Editor whose definitions to rank.
+ 	 * @param query - Normalized search query.
+ 	 * @returns Ranked score/name/definition triples; empty when nothing matches.
+@@ -276,14 +287,14 @@ local function getRankedDefinitions(editor, query)
+ end
+ --[[
+ 	*
+-	 * Ranks editors and their definitions for a search query.
+-	 * Whitespace-only queries behave like an empty query (everything shows).
+-	 * Groups with definition matches rank above script-label-only matches; ties
+-	 * are broken by score, then by script label, so ordering never flickers.
++	 * Ranks editors and their definitions for a search query. Whitespace-only queries behave like an
++	 * empty query (everything shows). Groups with definition matches rank above script-label-only
++	 * matches; ties are broken by score, then by script label, so ordering never flickers.
++	 *
++	 * @template T - Concrete editor type; must satisfy {@link EditorSearchInput}.
+ 	 * @param editors - Editors to search across.
+ 	 * @param query - Raw query; trimmed before use.
+ 	 * @returns Renderable editor groups in display order.
+-	 * @template T - Concrete editor type; must satisfy {@link EditorSearchInput}.
+ 	 
+ ]]
+ local function rankEditorGroups(editors, query)
+@@ -292,10 +303,10 @@ local function rankEditorGroups(editors, query)
+ 		local groups = {}
+ 		for _, editor in editors do
+ 			local _arg0 = {
+-				editor = editor,
+ 				definitions = getSortedDefinitions(editor),
+-				score = 0,
++				editor = editor,
+ 				hasDefinitionMatches = false,
++				score = 0,
+ 			}
+ 			table.insert(groups, _arg0)
+ 		end
+@@ -315,9 +326,7 @@ local function rankEditorGroups(editors, query)
+ 		if score <= 0 then
+ 			continue
+ 		end
+-		local _object = {
+-			editor = editor,
+-		}
++		local _object = {}
+ 		local _left = "definitions"
+ 		local _result
+ 		if hasDefinitionMatches then
+@@ -337,8 +346,9 @@ local function rankEditorGroups(editors, query)
+ 			_result = getSortedDefinitions(editor)
+ 		end
+ 		_object[_left] = _result
+-		_object.score = score
++		_object.editor = editor
+ 		_object.hasDefinitionMatches = hasDefinitionMatches
++		_object.score = score
+ 		table.insert(groups, _object)
+ 	end
+ 	table.sort(groups, function(left, right)
+diff --git a/out/serialize.d.ts b/out/serialize.d.ts
+index 7c229b3785ff1f6e56c792b263450faf6d3c2656..ff805183113cb72e4e9c5838c96db541f2052499 100644
+--- a/out/serialize.d.ts
++++ b/out/serialize.d.ts
+@@ -1,7 +1,7 @@
+ import type { PrimitiveKind, SerializedConstant, SupportedPrimitive } from "./types";
+ export declare function inferKind(value: SupportedPrimitive): PrimitiveKind;
+ export declare function serializeConstant(value: SupportedPrimitive): SerializedConstant;
+-export declare function tryReadSerializedValue(value: SerializedConstant | Record<string, SerializedConstant> | undefined): SerializedConstant | undefined;
+-export declare function deserializeConstant(serialized: SerializedConstant | undefined, fallback: SupportedPrimitive): SupportedPrimitive;
++export declare function tryReadSerializedValue(value: undefined | SerializedConstant | Record<string, SerializedConstant>): undefined | SerializedConstant;
++export declare function deserializeConstant(serialized: undefined | SerializedConstant, fallback: SupportedPrimitive): SupportedPrimitive;
+ export declare function formatValue(value: SupportedPrimitive): string;
+ export declare function serializedEquals(left: SerializedConstant, right: SerializedConstant): boolean;
+diff --git a/out/serialize.luau b/out/serialize.luau
+index 9785c550ec290d6a40141a2e0979fa7952cf4f6e..304728d8c4d0d0d5b895aa44ceea7baa0e3d6b53 100644
+--- a/out/serialize.luau
++++ b/out/serialize.luau
+@@ -1,4 +1,4 @@
+--- Compiled with roblox-ts v3.0.0
++-- Compiled with @isentinel/roblox-ts v4.0.11
+ local TS = _G[script]
+ local HttpService = TS.import(script, TS.getModule(script, "@rbxts", "services")).HttpService
+ local function inferKind(value)
+@@ -180,33 +180,30 @@ local function deserializeConstant(serialized, fallback)
+ 		local r22 = _binding[12]
+ 		return CFrame.new(x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22)
+ 	end
+-	if serialized.type == "EnumItem" then
+-		local enumType = findEnumByName(serialized.enum)
+-		local _item = enumType
+-		if _item ~= nil then
+-			local _exp = _item:GetEnumItems()
+-			-- ▼ ReadonlyArray.find ▼
+-			local _callback = function(candidate)
+-				return candidate.Name == serialized.item
+-			end
+-			local _result
+-			for _i, _v in _exp do
+-				if _callback(_v, _i - 1, _exp) == true then
+-					_result = _v
+-					break
+-				end
+-			end
+-			-- ▲ ReadonlyArray.find ▲
+-			_item = _result
++	local enumType = findEnumByName(serialized.enum)
++	local _item = enumType
++	if _item ~= nil then
++		local _exp = _item:GetEnumItems()
++		-- ▼ ReadonlyArray.find ▼
++		local _callback = function(candidate)
++			return candidate.Name == serialized.item
+ 		end
+-		local item = _item
+-		local _condition_1 = item
+-		if _condition_1 == nil then
+-			_condition_1 = fallback
++		local _result
++		for _i, _v in _exp do
++			if _callback(_v, _i - 1, _exp) == true then
++				_result = _v
++				break
++			end
+ 		end
+-		return _condition_1
++		-- ▲ ReadonlyArray.find ▲
++		_item = _result
++	end
++	local item = _item
++	local _condition_1 = item
++	if _condition_1 == nil then
++		_condition_1 = fallback
+ 	end
+-	return fallback
++	return _condition_1
+ end
+ local function formatValue(value)
+ 	if value == nil then
+diff --git a/out/store.d.ts b/out/store.d.ts
+index 28c6731b6a166f0ce4593cc4e08ffa8a03674116..78548b6aa3ca88574b3bd018ab4b4ae0890a5dd7 100644
+--- a/out/store.d.ts
++++ b/out/store.d.ts
+@@ -1,13 +1,13 @@
+ import type { AddConstant, ConstantDefinition, ConstantScope, PersistedConstantGroup, SupportedPrimitive } from "./types";
+-export declare class ConstantStore<T extends object = {}> {
++export declare class ConstantStore<T extends object = object> {
+     private readonly scope;
+     private readonly persisted;
+     private readonly persistPath;
+     private sourcePath;
+     private readonly definitions;
+-    private readonly values;
+-    private readonly liveOverrides;
+     private readonly listeners;
++    private readonly liveOverrides;
++    private readonly values;
+     constructor(scope: ConstantScope, persisted: PersistedConstantGroup, persistPath: string, sourcePath: string);
+     add<K extends string, V extends SupportedPrimitive>(name: K, defaultValue: V): ConstantStore<AddConstant<T, K, V>>;
+     build(): Readonly<T>;
+@@ -18,9 +18,9 @@ export declare class ConstantStore<T extends object = {}> {
+     getSourcePath(): string;
+     setSourcePath(sourcePath: string): void;
+     private notifyListeners;
+-    updateValue<K extends keyof T & string>(name: K, value: T[K] & SupportedPrimitive): void;
+-    resetValue<K extends keyof T & string>(name: K): void;
+-    reapplyDefault<K extends keyof T & string>(name: K): void;
++    updateValue<K extends keyof T & string>(name: K, value: SupportedPrimitive & T[K]): void;
++    resetValue(name: keyof T & string): void;
++    reapplyDefault(name: keyof T & string): void;
+     reapplyDriftedDefaults(): ReadonlyArray<string>;
+     getPersistedSnapshot(): PersistedConstantGroup;
+     private createDefinition;
+diff --git a/out/store.luau b/out/store.luau
+index 0314d25757889ca23067f793bd42a7665ff7c09e..105baffe953184d977199357198f4a0a34e34e99 100644
+--- a/out/store.luau
++++ b/out/store.luau
+@@ -1,4 +1,4 @@
+--- Compiled with roblox-ts v3.0.0
++-- Compiled with @isentinel/roblox-ts v4.0.11
+ local TS = _G[script]
+ local _serialize = TS.import(script, script.Parent, "serialize")
+ local deserializeConstant = _serialize.deserializeConstant
+@@ -19,17 +19,14 @@ do
+ 		return self:constructor(...) or self
+ 	end
+ 	function ConstantStore:constructor(scope, persisted, persistPath, sourcePath)
+-		if persisted == nil then
+-			persisted = {}
+-		end
+ 		self.scope = scope
+ 		self.persisted = persisted
+ 		self.persistPath = persistPath
+ 		self.sourcePath = sourcePath
+ 		self.definitions = {}
+-		self.values = {}
+-		self.liveOverrides = {}
+ 		self.listeners = {}
++		self.liveOverrides = {}
++		self.values = {}
+ 	end
+ 	function ConstantStore:add(name, defaultValue)
+ 		local _definitions = self.definitions
+@@ -107,7 +104,11 @@ do
+ 		if not definition then
+ 			error(`Unknown constant: {name}`)
+ 		end
+-		local nextValue = if definition.persistedValue ~= nil then definition.persistedValue else definition.defaultValue
++		local _condition = definition.persistedValue
++		if _condition == nil then
++			_condition = definition.defaultValue
++		end
++		local nextValue = _condition
+ 		definition.currentValue = nextValue
+ 		definition.hasLiveOverride = false
+ 		(self.values)[name] = nextValue
+@@ -152,12 +153,13 @@ do
+ 		return reapplied
+ 	end
+ 	function ConstantStore:getPersistedSnapshot()
++		local defaults = {}
+ 		local output = {
+-			_defaults = {},
++			_defaults = defaults,
+ 		}
+ 		for name, definition in self.definitions do
+ 			output[name] = serializeConstant(definition.currentValue)
+-			output._defaults[name] = serializeConstant(definition.defaultValue)
++			defaults[name] = serializeConstant(definition.defaultValue)
+ 		end
+ 		return output
+ 	end
+@@ -182,15 +184,15 @@ do
+ 		end
+ 		local currentValue = _condition
+ 		return {
+-			name = name,
+-			scope = self.scope,
+-			kind = inferKind(defaultValue),
+-			defaultValue = defaultValue,
+-			persistedValue = if persistedValue ~= nil then effectivePersistedValue else nil,
+-			hasPersistedValue = persistedValue ~= nil,
+-			defaultDrifted = defaultDrifted,
+ 			currentValue = currentValue,
++			defaultDrifted = defaultDrifted,
++			defaultValue = defaultValue,
+ 			hasLiveOverride = liveOverride ~= nil,
++			hasPersistedValue = persistedValue ~= nil,
++			kind = inferKind(defaultValue),
++			name = name,
++			persistedValue = if persistedValue ~= nil then effectivePersistedValue else nil,
++			scope = self.scope,
+ 		}
+ 	end
+ end
+diff --git a/out/transport.d.ts b/out/transport.d.ts
+index e66ee17242758db6f7852642105baf5ab3efe79c..ebba874c7741f6313e99b9559ff3169b3cff7e19 100644
+--- a/out/transport.d.ts
++++ b/out/transport.d.ts
+@@ -1,24 +1,23 @@
+-import { CONSTANT_TRANSPORT_EVENT_NAME, getOrCreateBindableTransportEvent } from "@lisachandra/constant-protocol";
+ import { type ConstantUpdateSink } from "./bridge";
+ import type { ConstantPersistMode, ConstantScope, ConstantUpdatePayload, SerializedConstant, SupportedPrimitive } from "./types";
+-export { CONSTANT_TRANSPORT_EVENT_NAME, getOrCreateBindableTransportEvent as getOrCreateTransportEvent };
++export { CONSTANT_TRANSPORT_EVENT_NAME, getOrCreateBindableTransportEvent as getOrCreateTransportEvent, } from "@lisachandra/constant-protocol";
+ export declare const CONSTANT_EDITOR_EVENT_NAME = "ConstantEditor";
+ export declare const CONSTANT_REPLICATION_EVENT_NAME = "ConstantReplication";
+ export interface ReplicatedEditorDefinitionPayload {
+     readonly name: string;
+-    readonly serializedDefault: SerializedConstant;
+     readonly serializedCurrent: SerializedConstant;
++    readonly serializedDefault: SerializedConstant;
+ }
+ export interface ReplicatedEditorRegistrationPayload {
+     readonly action: "register";
++    readonly definitions: ReadonlyArray<ReplicatedEditorDefinitionPayload>;
+     readonly id: string;
+-    readonly scope: ConstantScope;
++    readonly keyCodeName?: string;
++    readonly persistMode?: ConstantPersistMode;
+     readonly persistPath: string;
++    readonly scope: ConstantScope;
+     readonly sourcePath: string;
+     readonly title?: string;
+-    readonly persistMode?: ConstantPersistMode;
+-    readonly keyCodeName?: string;
+-    readonly definitions: ReadonlyArray<ReplicatedEditorDefinitionPayload>;
+ }
+ export declare function getOrCreateReplicatedEditorEvent(parent?: Instance): RemoteEvent;
+ export declare function getOrCreateReplicationEvent(parent?: Instance): RemoteEvent;
+diff --git a/out/transport.luau b/out/transport.luau
+index 78dcabfa3471ca837954bde4dacf74211afce817..f885b1356ea31a0060669fe4a833021a383b9adf 100644
+--- a/out/transport.luau
++++ b/out/transport.luau
+@@ -1,10 +1,12 @@
+--- Compiled with roblox-ts v3.0.0
++-- Compiled with @isentinel/roblox-ts v4.0.11
+ local TS = _G[script]
++local exports = {}
++local getOrCreateBindableTransportEvent = TS.import(script, TS.getModule(script, "@lisachandra", "constant-protocol").out).getOrCreateBindableTransportEvent
+ local ReplicatedStorage = TS.import(script, TS.getModule(script, "@rbxts", "services")).ReplicatedStorage
+-local _constant_protocol = TS.import(script, TS.getModule(script, "@lisachandra", "constant-protocol").out)
+-local CONSTANT_TRANSPORT_EVENT_NAME = _constant_protocol.CONSTANT_TRANSPORT_EVENT_NAME
+-local getOrCreateBindableTransportEvent = _constant_protocol.getOrCreateBindableTransportEvent
+ local createConstantUpdatePayload = TS.import(script, script.Parent, "bridge").createConstantUpdatePayload
++local _constant_protocol = TS.import(script, TS.getModule(script, "@lisachandra", "constant-protocol").out)
++exports.CONSTANT_TRANSPORT_EVENT_NAME = _constant_protocol.CONSTANT_TRANSPORT_EVENT_NAME
++exports.getOrCreateTransportEvent = _constant_protocol.getOrCreateBindableTransportEvent
+ local CONSTANT_EDITOR_EVENT_NAME = "ConstantEditor"
+ local CONSTANT_REPLICATION_EVENT_NAME = "ConstantReplication"
+ local function getOrCreateReplicatedEditorEvent(parent)
+@@ -16,7 +18,7 @@ local function getOrCreateReplicatedEditorEvent(parent)
+ 	if _result ~= nil then
+ 		_result = _result:IsA("RemoteEvent")
+ 	end
+-	if _result then
++	if _result == true then
+ 		return existingEvent
+ 	end
+ 	local event = Instance.new("RemoteEvent")
+@@ -33,7 +35,7 @@ local function getOrCreateReplicationEvent(parent)
+ 	if _result ~= nil then
+ 		_result = _result:IsA("RemoteEvent")
+ 	end
+-	if _result then
++	if _result == true then
+ 		return existing
+ 	end
+ 	local event = Instance.new("RemoteEvent")
+@@ -70,18 +72,15 @@ local function connectBindableTransport(callback, event)
+ 		event = getOrCreateBindableTransportEvent()
+ 	end
+ 	return event.Event:Connect(function(payload)
+-		return callback(payload)
++		callback(payload)
+ 	end)
+ end
+-return {
+-	getOrCreateReplicatedEditorEvent = getOrCreateReplicatedEditorEvent,
+-	getOrCreateReplicationEvent = getOrCreateReplicationEvent,
+-	isReplicatedEditorRegistrationPayload = isReplicatedEditorRegistrationPayload,
+-	createBindableEventSink = createBindableEventSink,
+-	publishBindableTransport = publishBindableTransport,
+-	connectBindableTransport = connectBindableTransport,
+-	CONSTANT_TRANSPORT_EVENT_NAME = CONSTANT_TRANSPORT_EVENT_NAME,
+-	getOrCreateTransportEvent = getOrCreateBindableTransportEvent,
+-	CONSTANT_EDITOR_EVENT_NAME = CONSTANT_EDITOR_EVENT_NAME,
+-	CONSTANT_REPLICATION_EVENT_NAME = CONSTANT_REPLICATION_EVENT_NAME,
+-}
++exports.getOrCreateReplicatedEditorEvent = getOrCreateReplicatedEditorEvent
++exports.getOrCreateReplicationEvent = getOrCreateReplicationEvent
++exports.isReplicatedEditorRegistrationPayload = isReplicatedEditorRegistrationPayload
++exports.createBindableEventSink = createBindableEventSink
++exports.publishBindableTransport = publishBindableTransport
++exports.connectBindableTransport = connectBindableTransport
++exports.CONSTANT_EDITOR_EVENT_NAME = CONSTANT_EDITOR_EVENT_NAME
++exports.CONSTANT_REPLICATION_EVENT_NAME = CONSTANT_REPLICATION_EVENT_NAME
++return exports
+diff --git a/out/types.d.ts b/out/types.d.ts
+index bcea86dbef8d181a0f7e3f6c37d6836c84f63dd9..f1055dc12efe6fe24ac152fb7e1252b5d8714c49 100644
+--- a/out/types.d.ts
++++ b/out/types.d.ts
+@@ -1,34 +1,30 @@
+ import type { ConstantScope, ConstantUpdatePayload, PersistedConstantFile } from "@lisachandra/constant-protocol";
+ export type { ConstantScope, ConstantUpdatePayload, PersistedConstantFile, PersistedConstantGroup, SerializedConstant, } from "@lisachandra/constant-protocol";
+-export type SupportedPrimitive = number | string | boolean | Color3 | Vector3 | CFrame | EnumItem | undefined;
++export type SupportedPrimitive = number | string | Color3 | CFrame | boolean | Vector3 | EnumItem | undefined;
+ export type Widen<T> = T extends number ? number : T extends string ? string : T extends boolean ? boolean : T extends Color3 ? Color3 : T extends Vector3 ? Vector3 : T extends CFrame ? CFrame : T extends EnumItem ? EnumItem : T extends undefined ? undefined : never;
+-export type AddConstant<T, K extends string, V extends SupportedPrimitive> = T & {
+-    readonly [P in K]: Widen<V>;
+-};
+-export type PrimitiveKind = "number" | "string" | "boolean" | "Color3" | "Vector3" | "CFrame" | "EnumItem" | "undefined";
++export type AddConstant<T, K extends string, V extends SupportedPrimitive> = Readonly<Record<K, Widen<V>>> & T;
++export type PrimitiveKind = "number" | "string" | "Color3" | "CFrame" | "boolean" | "Vector3" | "EnumItem" | "undefined";
+ export type ConfiguredConstantModule = PersistedConstantFile;
+-export interface ConstantReplicationRequest extends ConstantUpdatePayload {
+-}
+-export interface ConstantReplicationUpdate extends ConstantUpdatePayload {
+-}
++export type ConstantReplicationRequest = ConstantUpdatePayload;
++export type ConstantReplicationUpdate = ConstantUpdatePayload;
+ export interface ConstantDefinition<V extends SupportedPrimitive = SupportedPrimitive> {
+-    readonly name: string;
+-    readonly scope: ConstantScope;
+-    readonly kind: PrimitiveKind;
+-    readonly defaultValue: V;
+-    readonly persistedValue?: V;
+-    readonly hasPersistedValue: boolean;
+-    readonly defaultDrifted: boolean;
+     currentValue: V;
++    readonly defaultDrifted: boolean;
++    readonly defaultValue: V;
+     hasLiveOverride: boolean;
++    readonly hasPersistedValue: boolean;
++    readonly kind: PrimitiveKind;
++    readonly name: string;
++    readonly persistedValue?: V;
++    readonly scope: ConstantScope;
+ }
+-export type ConstantPersistMode = "manual" | "auto";
++export type ConstantPersistMode = "auto" | "manual";
+ export interface ConstantEditorOptions {
+-    title?: string;
+     allowEditing?: boolean;
+-    numberStep?: number;
+-    numberMin?: number;
+     numberMax?: number;
+-    persistMode?: ConstantPersistMode;
++    numberMin?: number;
++    numberStep?: number;
+     onPersist?: (payload: ConstantUpdatePayload) => void;
++    persistMode?: ConstantPersistMode;
++    title?: string;
+ }
+diff --git a/out/types.luau b/out/types.luau
+index fc37135bccf04c8c682232ac8bed4f73a7fcd4b0..59143446824127bdeb5b6cbc78c4832817ac4c50 100644
+--- a/out/types.luau
++++ b/out/types.luau
+@@ -1,2 +1,2 @@
+--- Compiled with roblox-ts v3.0.0
++-- Compiled with @isentinel/roblox-ts v4.0.11
+ return nil

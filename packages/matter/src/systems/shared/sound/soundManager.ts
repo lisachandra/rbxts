@@ -11,7 +11,10 @@ import {
 } from "../../../debug/soundDebugStats";
 import { useThrottle } from "../../../hooks";
 
-const c = new Constant().add("SOUND_GC_INTERVAL", 1).add("SOUND_GC", 10).build();
+const c = new Constant("g_3529caaed310b6728c1713b1")
+	.add("SOUND_GC_INTERVAL", 1)
+	.add("SOUND_GC", 10)
+	.build();
 
 function system(world: World): void {
 	configureSoundDebugGc(c.SOUND_GC_INTERVAL, c.SOUND_GC);

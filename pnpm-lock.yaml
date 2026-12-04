@@ -60,6 +60,9 @@ catalogs:
     '@lisachandra/constant':
       specifier: 0.3.0
       version: 0.3.0
+    '@lisachandra/sandcastle':
+      specifier: 2.0.0
+      version: 2.0.0
     '@rbxts/boba':
       specifier: 0.0.1
       version: 0.0.1
@@ -226,6 +229,7 @@ overrides:
 pnpmfileChecksum: sha256-15yQafiOk/n/FnyMLJdjllwGXgNxN7Ro+mGuxVKxhic=
 
 patchedDependencies:
+  '@lisachandra/constant@0.3.0': a15859875f06a8bbfeeacc9394dcbf77c628e1998c48c175259eabb6bf36e1b5
   '@rbxts-js/expect@3.16.0-ts.1': 0b057609d0c4eabd5a55bc3b84d4ad03d8ad99b10764d0843d17a0f470c90ff3
   '@rbxts-js/jest-mock@3.16.0-ts.1': 29ab8511121e7a1c1e57c1f21e5a30f921bdfa31a96e4a7fb2c6c7157c74404e
   '@rbxts-js/jest-runner@3.16.0-ts.1': 8e9687762b0ea516c5c4ab0f396cb7160d1baabcc3a31cff81ee578112013085
@@ -271,8 +275,8 @@ importers:
         specifier: 'catalog:'
         version: 1.2.0(typescript@6.0.3)
       '@lisachandra/sandcastle':
-        specifier: ^1.1.0
-        version: 1.1.0
+        specifier: 'catalog:'
+        version: 2.0.0
       '@lisachandra/types':
         specifier: workspace:*
         version: link:packages/types
@@ -407,7 +411,7 @@ importers:
         version: 1.2.0(typescript@6.0.3)
       '@lisachandra/constant':
         specifier: 'catalog:'
-        version: 0.3.0(@rbxts/iris@2.3.1-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/services@1.6.0)
+        version: 0.3.0(patch_hash=a15859875f06a8bbfeeacc9394dcbf77c628e1998c48c175259eabb6bf36e1b5)(@rbxts/iris@2.3.1-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/services@1.6.0)
       '@lisachandra/core':
         specifier: workspace:*
         version: link:../core
@@ -686,7 +690,7 @@ importers:
         version: 1.2.0(typescript@6.0.3)
       '@lisachandra/constant':
         specifier: 'catalog:'
-        version: 0.3.0(@rbxts/iris@2.3.1-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/services@1.6.0)
+        version: 0.3.0(patch_hash=a15859875f06a8bbfeeacc9394dcbf77c628e1998c48c175259eabb6bf36e1b5)(@rbxts/iris@2.3.1-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/services@1.6.0)
       '@lisachandra/core':
         specifier: workspace:*
         version: link:../core
@@ -782,7 +786,7 @@ importers:
         version: 1.3.2
       '@lisachandra/constant':
         specifier: 'catalog:'
-        version: 0.3.0(@rbxts/iris@2.3.1-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/services@1.6.0)
+        version: 0.3.0(patch_hash=a15859875f06a8bbfeeacc9394dcbf77c628e1998c48c175259eabb6bf36e1b5)(@rbxts/iris@2.3.1-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/services@1.6.0)
       '@lisachandra/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -2105,8 +2109,8 @@ packages:
       '@rbxts/luau-polyfill': '*'
       '@rbxts/services': '*'
 
-  '@lisachandra/sandcastle@1.1.0':
-    resolution: {integrity: sha512-aMjXQQ7bc2OWc6OOQysV/PI028kc7C8TzXCgQxzaUwtO33gwx4mfNQt9+hBIZQ9cYOQy+wvEgzbuwZIcEFNIQA==}
+  '@lisachandra/sandcastle@2.0.0':
+    resolution: {integrity: sha512-ARBUJo/YbKYw63WGUJ8CnX7K0oDiTGFENFkE23+XWxdC5Ovi3Y/d774Q//QQ2caVhKvXV3DX/A9Kl0rp/jnRMw==}
     engines: {node: '>=20.12'}
     hasBin: true
 
@@ -7228,14 +7232,14 @@ snapshots:
     dependencies:
       '@rbxts/services': 1.6.0
 
-  '@lisachandra/constant@0.3.0(@rbxts/iris@2.3.1-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/services@1.6.0)':
+  '@lisachandra/constant@0.3.0(patch_hash=a15859875f06a8bbfeeacc9394dcbf77c628e1998c48c175259eabb6bf36e1b5)(@rbxts/iris@2.3.1-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/services@1.6.0)':
     dependencies:
       '@lisachandra/constant-protocol': 0.1.0(@rbxts/services@1.6.0)
       '@rbxts/iris': 2.3.1-ts.1
       '@rbxts/luau-polyfill': 1.1.3
       '@rbxts/services': 1.6.0
 
-  '@lisachandra/sandcastle@1.1.0':
+  '@lisachandra/sandcastle@2.0.0':
     dependencies:
       '@ai-hero/sandcastle': 0.10.0
       jiti: 2.6.1

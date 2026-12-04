@@ -1,6 +1,6 @@
 {
 	"name": "@lisachandra/matter",
-	"version": "1.0.1",
+	"version": "2.0.0",
 	"private": false,
 	"description": "Matter runtime, hooks, components, and systems composition for @lisachandra",
 	"keywords": [
@@ -23,6 +23,9 @@
 		"out",
 		"README.md",
 		"default.project.json",
+		"src",
+		"rotor.toml",
+		"tsconfig.source.json",
 		"!**/*.tsbuildinfo"
 	],
 	"type": "module",

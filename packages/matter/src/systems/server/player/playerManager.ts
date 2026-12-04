@@ -55,7 +55,7 @@ function debugPrint(message: string): void {
 	}
 }
 
-const c = new Constant().add("LOAD_TIMEOUT", 60).build();
+const c = new Constant("g_5bef86985d551ad91f645cac").add("LOAD_TIMEOUT", 60).build();
 
 async function syncWithEventQueue(): Promise<void> {
 	return new Promise<void>((resolve) => {
