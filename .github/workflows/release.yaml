@@ -33,6 +33,8 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
+        with:
+          ref: ${{ github.sha }}
 
       - name: Validate build
         run: pnpm build
