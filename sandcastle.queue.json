@@ -17,9 +17,18 @@
 			"name": "coverage-policy",
 			"notes": "Alone in the batch. Touches scripts/coveragePaths.mjs, scripts/coveragePaths.test.mjs and docs/agents/coverage.md only — no packages/ file and no test/ lane, so it overlaps nothing in sandcastle-queue-hardening or matter-item-seam and can run as a third parallel lane. #80 is deliberately NOT in this batch: it is needs-triage because it is a policy choice about attribution, and this batch must not silently settle it.",
 			"title": "repo: one home per coverage floor"
+		},
+		{
+			"issues": [
+				"94",
+				"95"
+			],
+			"name": "repo-hygiene",
+			"notes": "Both are repository tooling, not package code. #94 touches patches/README.md only; #95 touches .github/workflows/release.yaml and docs/agents/release.md only. No overlap with each other, with matter-item-seam (packages/matter + test/matter), or with coverage-policy (scripts/coveragePaths.mjs). Runs as a parallel lane. #94 first: it is the documentation pass that makes the patch inventory legible, and #95's release-lifecycle work is easier to reason about once the patch set is documented.",
+			"title": "repo: patch provenance and release integrity"
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-08T11:50:56.342Z",
+	"updatedAt": "2026-12-08T11:51:18.442Z",
 	"version": 3
 }
