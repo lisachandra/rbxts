@@ -20,15 +20,16 @@
 		},
 		{
 			"issues": [
+				"96",
 				"94",
 				"95"
 			],
 			"name": "repo-hygiene",
-			"notes": "Both are repository tooling, not package code. #94 touches patches/README.md only; #95 touches .github/workflows/release.yaml and docs/agents/release.md only. No overlap with each other, with matter-item-seam (packages/matter + test/matter), or with coverage-policy (scripts/coveragePaths.mjs). Runs as a parallel lane. #94 first: it is the documentation pass that makes the patch inventory legible, and #95's release-lifecycle work is easier to reason about once the patch set is documented.",
-			"title": "repo: patch provenance and release integrity"
+			"notes": "Run order is urgency, not preference. #96 first: main is red on pnpm lint, which fails the CI lint job, and the test job declares needs: [lint] — so no suite runs at all until #96 lands. Every other batch in the queue is blocked from being validated for the same reason. #94 second: it touches patches/README.md only. #95 third: .github/workflows/release.yaml and docs/agents/release.md only. No file overlap among the three. #96 and #95 both touch docs/agents/release.md — #96 corrects the changelog fixed-point claim, #95 states the new release test-gate behaviour — so they are serialized by position within this batch and this batch must not run beside another batch that edits that file.",
+			"title": "repo: restore lint, patch provenance, release integrity"
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-08T11:54:18.002Z",
+	"updatedAt": "2026-12-08T12:02:03.875Z",
 	"version": 3
 }
