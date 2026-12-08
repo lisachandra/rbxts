@@ -15,7 +15,7 @@
 				"89"
 			],
 			"name": "coverage-policy",
-			"notes": "Alone in the batch. Touches scripts/coveragePaths.mjs, scripts/coveragePaths.test.mjs and docs/agents/coverage.md only — no packages/ file and no test/ lane, so it overlaps nothing in sandcastle-queue-hardening or matter-item-seam and can run as a third parallel lane. #80 is deliberately NOT in this batch: it is needs-triage because it is a policy choice about attribution, and this batch must not silently settle it.",
+			"notes": "Alone in the batch. Touches scripts/coveragePaths.mjs, scripts/coveragePaths.test.mjs and docs/agents/coverage.md only — no packages/ file and no test/ lane, so it overlaps nothing in matter-item-seam or repo-hygiene and runs as a parallel lane. #80 is deliberately NOT in this batch: it is needs-triage because it is a policy choice about attribution, and this batch must not silently settle it.",
 			"title": "repo: one home per coverage floor"
 		},
 		{
@@ -29,6 +29,6 @@
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-08T11:53:38.392Z",
+	"updatedAt": "2026-12-08T11:54:18.002Z",
 	"version": 3
 }
