@@ -3,7 +3,8 @@
 		{
 			"issues": [
 				"85",
-				"92"
+				"92",
+				"93"
 			],
 			"name": "matter-item-seam",
 			"notes": "Alone in the batch. Touches no file any sandcastle ticket touches: packages/matter/src/utils/item/{state,index,mutation}.ts plus the two itemManager systems. Can run as a parallel lane beside sandcastle-queue-hardening. #85 is a prefactor with no behaviour change, so it is safe to land before or after the queue work.",
@@ -19,6 +20,6 @@
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-08T11:49:08.187Z",
+	"updatedAt": "2026-12-08T11:50:56.342Z",
 	"version": 3
 }
