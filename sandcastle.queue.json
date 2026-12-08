@@ -7,7 +7,7 @@
 				"93"
 			],
 			"name": "matter-item-seam",
-			"notes": "Alone in the batch. Touches no file any sandcastle ticket touches: packages/matter/src/utils/item/{state,index,mutation}.ts plus the two itemManager systems. Can run as a parallel lane beside sandcastle-queue-hardening. #85 is a prefactor with no behaviour change, so it is safe to land before or after the queue work.",
+			"notes": "Order is a dependency statement, not a preference. #85 is a prefactor: it makes state.ts's pointer-reading functions take the map as an argument instead of reaching for store.shared. #92 then fixes item selection in the same file — it will resolve items through the seam #85 introduces, so running it first would mean two edits to the same lines and a conflict on rebase. #93 is last because it touches itemManager.ts only, which neither of the others opens. All three touch packages/matter, and #85 and #92 both touch utils/item/state.ts: this batch is serialized internally by position and must not run beside any other batch that touches that file. #94/#95 (repo-hygiene) and #89 (coverage-policy) touch no packages/ file, so the three batches remain parallel-safe.",
 			"title": "matter: one owning module for itemPointers"
 		},
 		{
@@ -29,6 +29,6 @@
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-08T11:51:18.442Z",
+	"updatedAt": "2026-12-08T11:52:45.811Z",
 	"version": 3
 }
