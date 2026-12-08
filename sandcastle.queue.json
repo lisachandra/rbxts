@@ -28,16 +28,7 @@
 			"title": "repo: patch provenance and release integrity"
 		}
 	],
-	"serialized": [
-		{
-			"issues": [
-				"85",
-				"92"
-			],
-			"reason": "Both rewrite the item-resolution path in packages/matter/src/utils/item/state.ts. #85 lifts the pointer map to a parameter; #92 changes how the item is selected inside the container. Landing them concurrently produces a rebase conflict on the same lines and two competing resolutions of the same function.",
-			"name": "R4"
-		}
-	],
-	"updatedAt": "2026-12-08T11:53:04.730Z",
+	"serialized": [],
+	"updatedAt": "2026-12-08T11:53:38.392Z",
 	"version": 3
 }
