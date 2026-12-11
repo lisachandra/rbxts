@@ -1,4 +1,4 @@
-import ReactTemplate from "@lisachandra/react-template";
+import ReactTemplate, { withoutShadowedCompanions } from "@lisachandra/react-template";
 import { describe, expect, it } from "@rbxts/jest-globals";
 
 describe("reactTemplate", () => {
@@ -38,6 +38,43 @@ describe("reactTemplate", () => {
 		expect(ReactTemplate.is(undefined)).toBe(false);
 		expect(ReactTemplate.is(() => undefined)).toBe(false);
 		expect(ReactTemplate.is({})).toBe(false);
+	});
+
+	it("should drop an authored companion when the consumer writes the property it mirrors", () => {
+		expect.assertions(4);
+
+		const authoredColor = new Color3(0, 0, 0);
+		const defaults = {
+			BackgroundColor: "Really black",
+			BackgroundColor3: authoredColor,
+			Image: "rbxassetid://1",
+			ImageContent: "placeholder",
+			Visible: true,
+		};
+
+		/*
+		 * The #855 clobbers: a model-driven `BackgroundColor3` or `Image` must not be undone by the
+		 * authored `BackgroundColor` or `ImageContent` React would apply after it.
+		 */
+		const pruned = withoutShadowedCompanions(defaults, {
+			BackgroundColor3: new Color3(1, 0, 0),
+			Image: "rbxassetid://2",
+		}) as Partial<typeof defaults>;
+
+		expect(pruned.BackgroundColor).toBeUndefined();
+		expect(pruned.ImageContent).toBeUndefined();
+		// Only the shadowed companion goes; the rest of the authored tree stays.
+		expect(pruned.Visible).toBe(true);
+		// The template's shared defaults are never mutated across renders.
+		expect(defaults.BackgroundColor).toBe("Really black");
+	});
+
+	it("should keep the authored defaults when no consumer write shadows a companion", () => {
+		expect.assertions(1);
+
+		const defaults = { BackgroundColor: "Really black", Visible: true };
+
+		expect(withoutShadowedCompanions(defaults, { Visible: false })).toBe(defaults);
 	});
 
 	it("should expose the children key a template's props use for named child templates", () => {

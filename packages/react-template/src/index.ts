@@ -89,6 +89,67 @@ function merge<A, B, C>(into: A, from: B, none?: C): Exclude<UnionToIntersection
 	return newTable as unknown as Exclude<UnionToIntersection<A & B>, C>;
 }
 
+/*
+ * Property groups the engine keeps in sync: writing one member rewrites the others. A template
+ * fetches every authored member, so a model-driven write to one member would be undone by the
+ * authored value of its sibling whenever React applied the sibling last.
+ */
+const companionGroups: ReadonlyArray<ReadonlyArray<string>> = [
+	["BackgroundColor3", "BackgroundColor"],
+	["BorderColor3", "BorderColor"],
+	["TextColor3", "TextColor"],
+	["Image", "ImageContent"],
+	["HoverImage", "HoverImageContent"],
+	["PressedImage", "PressedImageContent"],
+	["FontFace", "Font"],
+	["TextureID", "TextureContent"],
+	["MeshId", "MeshContent"],
+	["Video", "VideoContent"],
+];
+
+const companionsOf = new Map<string, ReadonlyArray<string>>();
+for (const group of companionGroups) {
+	for (const member of group) {
+		companionsOf.set(
+			member,
+			group.filter((other) => other !== member),
+		);
+	}
+}
+
+/**
+ * Returns the authored defaults minus every companion of a property the consumer sets, so a
+ * consumer write is never overwritten by the authored value of a property the engine mirrors.
+ *
+ * @param defaults - The template's fetched, authored properties.
+ * @param props - The consumer's props for this render.
+ * @returns `defaults` itself when nothing is shadowed, otherwise a pruned copy.
+ */
+export function withoutShadowedCompanions<T extends object>(defaults: T, props: object): T {
+	let pruned: Table | undefined;
+	for (const [key, value] of pairs(props as Table)) {
+		if (value === React.None || !typeIs(key, "string")) {
+			continue;
+		}
+
+		const companions = companionsOf.get(key);
+		if (companions === undefined) {
+			continue;
+		}
+
+		for (const companion of companions) {
+			if ((defaults as Table)[companion] === undefined) {
+				continue;
+			}
+
+			pruned ??= { ...(defaults as Table) };
+			pruned[companion] = undefined;
+		}
+	}
+
+	return (pruned ?? defaults) as T;
+}
+
 function is<T>(_typed: unknown): _typed is T {
 	return true;
 }
@@ -206,7 +267,7 @@ function processProps<T extends Instance>(
 	children: Record<string, React.ReactNode>,
 ): TemplateProps<T> {
 	props.children = merge(children, propertyChildren, React.None);
-	return merge(defaultProps, props, React.None) as never;
+	return merge(withoutShadowedCompanions(defaultProps, props), props, React.None) as never;
 }
 
 function watchForPropertyChanges<T extends Instance>(
