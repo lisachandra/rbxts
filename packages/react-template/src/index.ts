@@ -172,9 +172,20 @@ function fetchProperties<T extends Instance>(
 			// Set the key if the property is "Name"
 			if (apiProperty === "Name" || apiProperty === "Parent") {
 				if (apiProperty === "Name") {
-					container.key = instance.Name;
+					(container as unknown as Record<string, unknown>).Name = instance.Name;
 				}
 
+				continue;
+			}
+
+			/*
+			 * `GuiObject.Transparency` is the deprecated whole-control alias: it reads back the
+			 * authored `BackgroundTransparency`, but writing it writes the background *and* the
+			 * text transparency. Fetching it would replay a transparent button's authored
+			 * background onto its label and erase the label whenever React applies the alias
+			 * after `TextTransparency`. The real members are fetched, so the alias is dropped.
+			 */
+			if (apiProperty === "Transparency" && instance.IsA("GuiObject")) {
 				continue;
 			}
 
