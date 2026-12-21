@@ -70,7 +70,6 @@
 	},
 	"devDependencies": {
 		"@isentinel/tsconfig": "catalog:",
-		"@lisachandra/constant": "catalog:",
 		"@lisachandra/core": "workspace:*",
 		"@lisachandra/matter": "workspace:*",
 		"@lisachandra/react-template": "workspace:*",
@@ -85,7 +84,6 @@
 		"shx": "catalog:"
 	},
 	"peerDependencies": {
-		"@lisachandra/constant": "*",
 		"@lisachandra/core": "*",
 		"@lisachandra/matter": "*",
 		"@lisachandra/react-template": "*",

@@ -1,12 +1,7 @@
-import { configureConstant } from "@lisachandra/constant";
 import { getInstanceByTree } from "@lisachandra/core/utils/main";
 import React, { useEffect } from "@rbxts/react";
 import type { JSX } from "@rbxts/react";
 import { Workspace } from "@rbxts/services";
-
-pcall(() => {
-	configureConstant("src/client/constants.json", {});
-});
 
 const crateModule = getInstanceByTree(...$getModuleTree("@rbxts/crate"))!;
 

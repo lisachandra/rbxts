@@ -138,7 +138,6 @@
 	"devDependencies": {
 		"@flamework/core": "catalog:",
 		"@isentinel/tsconfig": "catalog:",
-		"@lisachandra/constant": "catalog:",
 		"@lisachandra/core": "workspace:*",
 		"@lisachandra/types": "workspace:*",
 		"@rbxts/compiler-types": "catalog:",
@@ -166,7 +165,6 @@
 	},
 	"peerDependencies": {
 		"@flamework/core": "*",
-		"@lisachandra/constant": "*",
 		"@lisachandra/core": "*",
 		"@lisachandra/types": "*",
 		"@rbxts/crate": "*",

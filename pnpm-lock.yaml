@@ -409,9 +409,6 @@ importers:
       '@isentinel/tsconfig':
         specifier: 'catalog:'
         version: 1.2.0(typescript@6.0.3)
-      '@lisachandra/constant':
-        specifier: 'catalog:'
-        version: 0.3.0(patch_hash=a15859875f06a8bbfeeacc9394dcbf77c628e1998c48c175259eabb6bf36e1b5)(@rbxts/iris@2.3.1-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/services@1.6.0)
       '@lisachandra/core':
         specifier: workspace:*
         version: link:../core
@@ -688,9 +685,6 @@ importers:
       '@isentinel/tsconfig':
         specifier: 'catalog:'
         version: 1.2.0(typescript@6.0.3)
-      '@lisachandra/constant':
-        specifier: 'catalog:'
-        version: 0.3.0(patch_hash=a15859875f06a8bbfeeacc9394dcbf77c628e1998c48c175259eabb6bf36e1b5)(@rbxts/iris@2.3.1-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/services@1.6.0)
       '@lisachandra/core':
         specifier: workspace:*
         version: link:../core

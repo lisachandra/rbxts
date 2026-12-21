@@ -1,4 +1,3 @@
-import { Constant } from "@lisachandra/constant";
 import type { ServerState } from "@lisachandra/core/store";
 import { store } from "@lisachandra/core/store";
 import { catcher } from "@lisachandra/core/utils/main";
@@ -32,7 +31,11 @@ import { Components } from "../../../components";
 import { useChange } from "../../../hooks";
 import { useDocument } from "../../../hooks/useDocument";
 import { Message, messaging } from "../../../network";
-import { getDocumentStore, getPlayerLifecycleHooks } from "../../../start";
+import {
+	getDocumentStore,
+	getPlayerLifecycleHooks,
+	getPlayerLoadTimeoutSeconds,
+} from "../../../start";
 
 const loadingQueue = new Map<Player, boolean>();
 const eventQueue: Array<Callback> = [];
@@ -54,8 +57,6 @@ function debugPrint(message: string): void {
 		Log.Info(message);
 	}
 }
-
-const c = new Constant("g_5bef86985d551ad91f645cac").add("LOAD_TIMEOUT", 60).build();
 
 async function syncWithEventQueue(): Promise<void> {
 	return new Promise<void>((resolve) => {
@@ -143,7 +144,7 @@ async function waitForPlayerLoaded(
 
 		disconnectFn = messaging.server.on(Message.Loaded, listener);
 		debugPrint(`[playerManager] subscribed loaded ${player.Name}`);
-		task.delay(c.LOAD_TIMEOUT, () => {
+		task.delay(getPlayerLoadTimeoutSeconds(), () => {
 			finalize(() => {
 				debugPrint(`[playerManager] load timeout ${player.Name}`);
 				reject();

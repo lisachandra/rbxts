@@ -1,4 +1,3 @@
-import { Constant } from "@lisachandra/constant";
 import type { ClientState, ServerState } from "@lisachandra/core/store";
 import type { Crate } from "@rbxts/crate";
 import { type DebugWidgets, type SystemStruct, useHookState, type World } from "@rbxts/matter";
@@ -10,15 +9,12 @@ import {
 	recordDespawned,
 } from "../../../debug/soundDebugStats";
 import { useThrottle } from "../../../hooks";
-
-const c = new Constant("g_3529caaed310b6728c1713b1")
-	.add("SOUND_GC_INTERVAL", 1)
-	.add("SOUND_GC", 10)
-	.build();
+import { getSoundGcSettings } from "../../../start";
 
 function system(world: World): void {
-	configureSoundDebugGc(c.SOUND_GC_INTERVAL, c.SOUND_GC);
-	if (!useThrottle(c.SOUND_GC_INTERVAL)) {
+	const { idleSeconds, intervalSeconds } = getSoundGcSettings();
+	configureSoundDebugGc(intervalSeconds, idleSeconds);
+	if (!useThrottle(intervalSeconds)) {
 		return;
 	}
 
@@ -33,7 +29,7 @@ function system(world: World): void {
 		state.ended ??= new Map();
 
 		for (const player of sound.players) {
-			if (!player.IsPlaying && useThrottle(c.SOUND_GC, player)) {
+			if (!player.IsPlaying && useThrottle(idleSeconds, player)) {
 				state.ended.set(player, 0);
 			} else if (player.IsPlaying) {
 				state.ended.delete(player);
@@ -42,7 +38,7 @@ function system(world: World): void {
 
 		if (
 			sound.players.every(
-				(player) => os.clock() - (state.ended.get(player) ?? os.clock()) > c.SOUND_GC,
+				(player) => os.clock() - (state.ended.get(player) ?? os.clock()) > idleSeconds,
 			)
 		) {
 			world.despawn(entityId);

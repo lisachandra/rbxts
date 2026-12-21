@@ -148,12 +148,32 @@ export interface InputAdapter {
 	onKeyPressed(callback: (key: Enum.KeyCode) => void): () => void;
 }
 
+/**
+ * Consumer-owned overrides for Matter's built-in timing defaults.
+ *
+ * The package never persists timing values itself; a consuming game reads its own configuration and
+ * passes the values it wants here. Omitted fields keep the package defaults.
+ */
+export interface MatterTuning {
+	/** Seconds to wait for a player's `Loaded` message. Defaults to 60. */
+	playerLoadTimeoutSeconds?: number;
+	/** Seconds a finished sound may stay idle before it is despawned. Defaults to 10. */
+	soundGcIdleSeconds?: number;
+	/** Seconds between shared sound GC sweeps. Defaults to 1. */
+	soundGcIntervalSeconds?: number;
+}
+
+const DEFAULT_PLAYER_LOAD_TIMEOUT_SECONDS = 60;
+const DEFAULT_SOUND_GC_INTERVAL_SECONDS = 1;
+const DEFAULT_SOUND_GC_IDLE_SECONDS = 10;
+
 export interface RuntimeAdapters {
 	authorize?: (player: Player) => Promise<boolean>;
 	document?: DocumentConfig;
 	findInstanceFromEntity?: (entityId: AnyEntity) => N<Instance>;
 	hotbarInputAdapter?: InputAdapter;
 	playerLifecycle?: PlayerLifecycleHooks;
+	tuning?: MatterTuning;
 }
 
 const runtimeAdapters = {
@@ -181,6 +201,29 @@ export function configureRuntimeAdapters(adapters: RuntimeAdapters): void {
 	if (adapters.document) {
 		runtimeAdapters.document = adapters.document;
 	}
+
+	if (adapters.tuning) {
+		runtimeAdapters.tuning = adapters.tuning;
+	}
+}
+
+/** Returns how long the player manager waits for a player's `Loaded` message. */
+export function getPlayerLoadTimeoutSeconds(): number {
+	return runtimeAdapters.tuning?.playerLoadTimeoutSeconds ?? DEFAULT_PLAYER_LOAD_TIMEOUT_SECONDS;
+}
+
+export interface SoundGcSettings {
+	readonly idleSeconds: number;
+	readonly intervalSeconds: number;
+}
+
+/** Returns the shared sound manager's GC sweep interval and idle timeout. */
+export function getSoundGcSettings(): SoundGcSettings {
+	return {
+		idleSeconds: runtimeAdapters.tuning?.soundGcIdleSeconds ?? DEFAULT_SOUND_GC_IDLE_SECONDS,
+		intervalSeconds:
+			runtimeAdapters.tuning?.soundGcIntervalSeconds ?? DEFAULT_SOUND_GC_INTERVAL_SECONDS,
+	};
 }
 
 /**
