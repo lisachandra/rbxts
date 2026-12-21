@@ -13,10 +13,11 @@
 		},
 		{
 			"issues": [
-				"89"
+				"89",
+				"80"
 			],
 			"name": "coverage-policy",
-			"notes": "Alone in the batch. Touches scripts/coveragePaths.mjs, scripts/coveragePaths.test.mjs and docs/agents/coverage.md only — no packages/ file and no test/ lane, so it overlaps nothing in matter-item-seam or repo-hygiene and runs as a parallel lane. #80 is deliberately NOT in this batch: it is ready-for-human because it is a policy choice about attribution, and this batch must not silently settle it.",
+			"notes": "Order 89 -> 80. Both touch scripts/coveragePaths.mjs, scripts/coveragePaths.test.mjs and docs/agents/coverage.md; #80 also touches scripts/coverage.mjs. They are serialized by position in this batch because #80 re-cuts the floors and replaces the attribution arithmetic #89 reorganizes. No packages/ file and no test/ lane, so there is no overlap with matter-item-seam or repo-hygiene; the batch runs as a parallel lane. #80 was relabeled ready-for-agent after the attribution decision, so the earlier exclusion no longer applies.",
 			"title": "repo: one home per coverage floor"
 		},
 		{
@@ -31,6 +32,6 @@
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-18T09:45:27.658Z",
+	"updatedAt": "2026-12-21T12:27:14.303Z",
 	"version": 3
 }
