@@ -61,8 +61,8 @@ catalogs:
       specifier: 0.3.0
       version: 0.3.0
     '@lisachandra/sandcastle':
-      specifier: 2.0.0
-      version: 2.0.0
+      specifier: 3.0.0
+      version: 3.0.0
     '@rbxts/boba':
       specifier: 0.0.1
       version: 0.0.1
@@ -276,7 +276,7 @@ importers:
         version: 1.2.0(typescript@6.0.3)
       '@lisachandra/sandcastle':
         specifier: 'catalog:'
-        version: 2.0.0
+        version: 3.0.0
       '@lisachandra/types':
         specifier: workspace:*
         version: link:packages/types
@@ -2109,8 +2109,8 @@ packages:
       '@rbxts/luau-polyfill': '*'
       '@rbxts/services': '*'
 
-  '@lisachandra/sandcastle@2.0.0':
-    resolution: {integrity: sha512-ARBUJo/YbKYw63WGUJ8CnX7K0oDiTGFENFkE23+XWxdC5Ovi3Y/d774Q//QQ2caVhKvXV3DX/A9Kl0rp/jnRMw==}
+  '@lisachandra/sandcastle@3.0.0':
+    resolution: {integrity: sha512-R8JjUbiFFhgiWFzl7Rtbo1MTcYyHD7lDKkUr3PFtH/Mo/eeO+DgYRiRccAuyHz1BhcoASGIPsunv+RNI2p+K5A==}
     engines: {node: '>=20.12'}
     hasBin: true
 
@@ -7239,7 +7239,7 @@ snapshots:
       '@rbxts/luau-polyfill': 1.1.3
       '@rbxts/services': 1.6.0
 
-  '@lisachandra/sandcastle@2.0.0':
+  '@lisachandra/sandcastle@3.0.0':
     dependencies:
       '@ai-hero/sandcastle': 0.10.0
       jiti: 2.6.1
