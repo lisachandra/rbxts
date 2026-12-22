@@ -246,18 +246,15 @@ export function serializeTeleportData(data: TeleportPayload): TeleportOptions {
  * Logs a failed teleport verification with its field-level checks.
  *
  * @remarks
- *   Skips only when the overall verification succeeded. A passed sub-check does not make a failed
- *   token valid: tampered tokens have `unexpired = true`, while expired or future-skewed tokens
- *   have `validHash = true`, and either failure must stay visible to operators.
+ *   Callers invoke this only for failed verifications. A passed sub-check does not make a failed
+ *   token valid: a fresh tampered token has `unexpired = true`, while a validly signed expired or
+ *   future-skewed token has `validHash = true`, and every such failure must stay visible to
+ *   operators.
  */
 function logInvalidTeleport(
-	{ format, success, unexpired, validData, validHash }: TeleportVerification,
+	{ format, unexpired, validData, validHash }: TeleportVerification,
 	userId: number,
 ): void {
-	if (success) {
-		return;
-	}
-
 	Log.Warn(
 		"Invalid teleport detected for user {UserId}: validData={ValidData}, validHash={ValidHash}, unexpired={Unexpired} {Format}",
 		userId,
