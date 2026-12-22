@@ -123,4 +123,19 @@ describe("decideTeleportInitRetry", () => {
 			reason: "already-retrying",
 		});
 	});
+
+	it("should not retry a teleport result for a player who has left", () => {
+		expect.assertions(2);
+
+		const absentState = { pending: false, playerPresent: false, retries: 0 };
+
+		expect(decideTeleportInitRetry(Enum.TeleportResult.Flooded, absentState, POLICY)).toEqual({
+			action: "stop",
+			reason: "player-absent",
+		});
+		expect(decideTeleportInitRetry(Enum.TeleportResult.Failure, absentState, POLICY)).toEqual({
+			action: "stop",
+			reason: "player-absent",
+		});
+	});
 });
