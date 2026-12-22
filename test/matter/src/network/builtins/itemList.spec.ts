@@ -494,6 +494,93 @@ describe("createItemListSerializer", () => {
 		expect(decoded).toEqual({ damage: 21 });
 	});
 
+	it("should keep amount-only updates and guid-only removals working per viewer", () => {
+		expect.assertions(10);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1, "guid-2": 2 });
+		const serializer = createItemListSerializer<TestComponent, TestPayload>(undefined, reader);
+		const viewer = 50 as never;
+		const entityId = 505 as never;
+		const items = () => [
+			makeItem({ damage: 10 }, 1, "guid-1"),
+			makeItem({ damage: 20 }, 1, "guid-2"),
+		];
+
+		const initial = serializer(
+			{ new: TestListComponent({ items: items() }) },
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(initial.items.size()).toBe(2);
+
+		const amountItems = () => [
+			makeItem({ damage: 10 }, 2, "guid-1"),
+			makeItem({ damage: 20 }, 1, "guid-2"),
+		];
+		const amountUpdate = serializer(
+			{
+				new: TestListComponent({ items: amountItems() }),
+				old: TestListComponent({ items: items() }),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(amountUpdate.items.size()).toBe(1);
+		expect(amountUpdate.items[0]!.guid).toBe(1);
+		expect((amountUpdate.items[0] as { amount: number }).amount).toBe(2);
+
+		const unchanged = serializer(
+			{
+				new: TestListComponent({ items: amountItems() }),
+				old: TestListComponent({ items: amountItems() }),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(unchanged.items.size()).toBe(0);
+
+		const withoutGuid2 = () => [makeItem({ damage: 10 }, 2, "guid-1")];
+		const removal = serializer(
+			{
+				new: TestListComponent({ items: withoutGuid2() }),
+				old: TestListComponent({ items: amountItems() }),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(removal.items.size()).toBe(1);
+		expect(removal.items[0]!.guid).toBe(2);
+		expect("id" in removal.items[0]!).toBe(false);
+
+		const finalAmount = serializer(
+			{
+				new: TestListComponent({
+					items: [makeItem({ damage: 10 }, 3, "guid-1")],
+				}),
+				old: TestListComponent({ items: withoutGuid2() }),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(finalAmount.items.size()).toBe(1);
+		expect((finalAmount.items[0] as { amount: number }).amount).toBe(3);
+	});
+
 	it("should isolate replication state between distinct entity IDs", () => {
 		expect.assertions(2);
 
