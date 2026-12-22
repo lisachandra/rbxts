@@ -19,12 +19,9 @@ import { useHookState } from "@rbxts/matter";
  * @returns `true` if the throttle period has elapsed, `false` otherwise.
  */
 export function useThrottle(seconds: number, discriminator?: unknown): boolean {
-	const storage = useHookState<{ expiry: number; time: number }>(
-		discriminator,
-		({ expiry }) => {
-			return os.clock() < expiry;
-		},
-	);
+	const storage = useHookState<{ expiry: number; time: number }>(discriminator, ({ expiry }) => {
+		return os.clock() < expiry;
+	});
 
 	const now = os.clock();
 
