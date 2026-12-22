@@ -118,4 +118,14 @@ describe("teleporter invalid-verification warnings", () => {
 		expect(warning.ValidData).toBe(false);
 		expect(warning.Format).toBe(result.format);
 	});
+
+	it("should log nothing for a successful teleport verification", () => {
+		expect.assertions(2);
+
+		const valid = signTeleportData({ fromLobby: true }, now());
+		const result = isValidTeleport(fakePlayer(valid, 127));
+
+		expect(result.success).toBe(true);
+		expect(events).toHaveLength(0);
+	});
 });
