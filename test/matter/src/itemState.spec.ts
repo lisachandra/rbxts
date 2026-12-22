@@ -207,5 +207,29 @@ describe("item state helpers", () => {
 			expect(result?.magnitude).toBe(20);
 			expect(result?.position).toEqual(new Vector3(20, 0, 0));
 		});
+
+		it("should choose the nearest matching ground entity", () => {
+			expect.assertions(3);
+
+			const gameObject = positionedModel(new Vector3(0, 0, 0));
+			const near = world.spawn(
+				Components.Items({
+					items: [rock("g-near")],
+					model: positionedModel(new Vector3(5, 0, 0)),
+				}),
+			) as AnyEntity;
+			world.spawn(
+				Components.Items({
+					items: [rock("g-far")],
+					model: positionedModel(new Vector3(20, 0, 0)),
+				}),
+			);
+
+			const result = findNearestItem(world, rockPath, gameObject);
+
+			expect(result?.entityId).toBe(near);
+			expect(result?.magnitude).toBe(5);
+			expect(result?.position).toEqual(new Vector3(5, 0, 0));
+		});
 	});
 });
