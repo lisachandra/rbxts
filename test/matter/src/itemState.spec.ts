@@ -148,5 +148,25 @@ describe("item state helpers", () => {
 			expect(result?.magnitude).toBe(10);
 			expect(result?.position).toEqual(new Vector3(10, 0, 0));
 		});
+
+		it("should skip ground entities whose items do not match the target", () => {
+			expect.assertions(1);
+
+			const gameObject = positionedModel(new Vector3(0, 0, 0));
+			world.spawn(
+				Components.Items({
+					items: [potion("g-single")],
+					model: positionedModel(new Vector3(5, 0, 0)),
+				}),
+			);
+			world.spawn(
+				Components.Items({
+					items: [potion("g-pair-a"), potion("g-pair-b")],
+					model: positionedModel(new Vector3(6, 0, 0)),
+				}),
+			);
+
+			expect(findNearestItem(world, rockPath, gameObject)).toBeUndefined();
+		});
 	});
 });
