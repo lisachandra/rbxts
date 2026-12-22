@@ -26,7 +26,7 @@ defineItems({
 		children: {
 			Sword: {
 				defaultData: { damage: 10, maxDurability: 100 },
-				serdes: createSerializer<{ damage: u16; maxDurability: u16 }>() as never,
+				serdes: createSerializer<{ damage?: u16; maxDurability?: u16 }>() as never,
 			},
 		},
 		description: "Weapons category",
@@ -236,6 +236,79 @@ describe("createItemListSerializer", () => {
 		) as TestPayload;
 
 		expect(second.items).toHaveLength(0);
+	});
+
+	it("should send the full initial item list to each viewer of the same component entity", () => {
+		expect.assertions(8);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1, "guid-2": 2 });
+		const serializer = createItemListSerializer<TestComponent, TestPayload>(undefined, reader);
+		const entityId = 500 as never;
+		const viewerA = 10 as never;
+		const viewerB = 11 as never;
+
+		const items = () => [
+			makeItem({ damage: 10 }, 1, "guid-1"),
+			makeItem({ damage: 20 }, 2, "guid-2"),
+		];
+
+		const aInitial = serializer(
+			{ new: TestListComponent({ items: items() }) },
+			viewerA,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+		const bInitial = serializer(
+			{ new: TestListComponent({ items: items() }) },
+			viewerB,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(aInitial.items.size()).toBe(2);
+		expect(bInitial.items.size()).toBe(2);
+		expect((bInitial.items[0] as { amount: number }).amount).toBe(1);
+		expect(bInitial.items[0]!.guid).toBe(1);
+
+		const aDelta = serializer(
+			{
+				new: TestListComponent({
+					items: [
+						makeItem({ damage: 11 }, 1, "guid-1"),
+						makeItem({ damage: 20 }, 2, "guid-2"),
+					],
+				}),
+				old: TestListComponent({ items: items() }),
+			},
+			viewerA,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(aDelta.items.size()).toBe(1);
+		expect(aDelta.items[0]!.guid).toBe(1);
+
+		const bDelta = serializer(
+			{
+				new: TestListComponent({
+					items: [
+						makeItem({ damage: 10 }, 1, "guid-1"),
+						makeItem({ damage: 21 }, 2, "guid-2"),
+					],
+				}),
+				old: TestListComponent({ items: items() }),
+			},
+			viewerB,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(bDelta.items.size()).toBe(1);
+		expect(bDelta.items[0]!.guid).toBe(2);
 	});
 
 	it("should isolate replication state between distinct entity IDs", () => {

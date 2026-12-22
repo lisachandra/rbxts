@@ -97,16 +97,33 @@ export function createItemListSerializer<
 	) => Partial<Omit<TPayload, "items">>,
 	reader?: CodecStateReader,
 ): ServerSerializerFn<TComponent, TPayload> {
-	const lastReplicatedItems: Record<string, Array<Item>> = {};
+	const snapshotsByViewer = new Map<AnyEntity, Map<AnyEntity, Array<Item>>>();
+
+	function getSnapshot(viewerEntityId: AnyEntity, componentEntityId: AnyEntity): Array<Item> {
+		return snapshotsByViewer.get(viewerEntityId)?.get(componentEntityId) ?? [];
+	}
+
+	function setSnapshot(
+		viewerEntityId: AnyEntity,
+		componentEntityId: AnyEntity,
+		items: Array<Item>,
+	): void {
+		let perViewer = snapshotsByViewer.get(viewerEntityId);
+		if (perViewer === undefined) {
+			perViewer = new Map<AnyEntity, Array<Item>>();
+			snapshotsByViewer.set(viewerEntityId, perViewer);
+		}
+
+		perViewer.set(componentEntityId, items);
+	}
 
 	return (record, playerEntityId, componentEntityId) => {
-		const key = `${componentEntityId}`;
 		const [items, newReplicatedItems] = itemsSerializer(
 			{ new: record.new!.items, old: record.old?.items },
-			lastReplicatedItems[key] ?? [],
+			getSnapshot(playerEntityId, componentEntityId),
 			reader,
 		);
-		lastReplicatedItems[key] = newReplicatedItems;
+		setSnapshot(playerEntityId, componentEntityId, newReplicatedItems);
 
 		const stateReader = reader ?? defaultStateReader;
 		const extras = buildExtras
