@@ -35,6 +35,23 @@ pinned).
    per-player store limits; an approved update is recreated from the mirrored store before
    persistence and broadcast.
 
+**Durable home:** The guards remain in this exact-version-pinned patch; no released
+`@lisachandra/constant` version contains them. `scripts/constantGuards.test.mjs` (run by
+`pnpm test:scripts`) fails if the installed package drops the validation module, bounded checks,
+30-request budget, Studio-only gate, or store ownership/limits, or if the catalog pin, exact-version
+patch key, patch file, and installed package version disagree.
+
+**Bump procedure:**
+
+1. Before changing the pin, check the target release for equivalent guards; do not delete this
+   check without recording the upstream replacement here.
+2. If keeping the patch, update the catalog pin and exact-version `patchedDependencies` key
+   together, then rebase/rewrite the patch until `pnpm install` applies it cleanly.
+3. Run `pnpm install` and `pnpm test:scripts`; the guard test must pass, or it must be updated
+   together with an equivalent upstream guard surface while the patch is narrowed or removed.
+4. Update this entry and confirm `pnpm-workspace.yaml` and this README agree before accepting the
+   bump.
+
 **Invariant:** Client-supplied registrations and updates are rejected before constructors, apply,
 persistence, or broadcast unless they have only allowed keys, bounded text and serialized values,
 and valid finite tagged arrays; a client cannot flood the replication handlers past 30 requests per
@@ -43,8 +60,10 @@ second, take over another player's store, or replicate outside Studio. Removing 
 **Re-validate when:** bumping `@lisachandra/constant` from `0.3.0` (the exact-version-pinned
 `patchedDependencies` key stops matching and the patch silently disappears with no `pnpm install`
 failure), changing the constant protocol or replication surface, or changing the per-player budget
-or Studio-only rule. After any bump, verify `out/replicationValidation.luau` still exists before
-accepting it; restore or re-pin the patch, or confirm equivalent upstream guards.
+or Studio-only rule. After any bump, `pnpm test:scripts` fails if `out/replicationValidation.luau`,
+the bounded checks, the 30-request budget, Studio-only gating, or client store ownership/limits
+disappear; restore or re-pin the patch, or confirm equivalent upstream guards and update the guard
+check.
 
 ## `@rbxts-js__expect@3.16.0-ts.1.patch`
 
