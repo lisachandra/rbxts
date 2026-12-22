@@ -178,6 +178,7 @@ describe("client item systems", () => {
 			}),
 		) as AnyEntity;
 		crate.state.playerEntityId = entity;
+		crate.state.itemPointers = { "g-tool": `${entity}_Hotbar` };
 		store.shared.update({
 			itemPointers: () => ({ "g-tool": `${entity}_Hotbar` }),
 		});

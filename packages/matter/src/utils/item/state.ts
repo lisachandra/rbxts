@@ -1,4 +1,3 @@
-import { store } from "@lisachandra/core/store";
 import Log from "@rbxts/log";
 import type { AnyEntity, World } from "@rbxts/matter";
 import { HttpService, Workspace } from "@rbxts/services";
@@ -8,8 +7,10 @@ import type { Item } from "../../components";
 import { Components } from "../../components";
 import type { ValidItemPath } from "../../items/definitions";
 import type { ItemContainer, ItemHierarchyIds } from "../../items/types";
-import { itemEntityId, parseItemPointer } from "../itemPointer";
+import { storedItemPointers } from "./legacyPointers";
 import { getItemModel, isSameId } from "./lookup";
+import { getHeldItem, isValidItemAmount } from "./mutation";
+import type { ItemPointers } from "./pointers";
 
 /**
  * Adds an item to either the hotbar or inventory. If an item with the same ID exists, it increments
@@ -67,31 +68,17 @@ export function addItem<P extends ValidItemPath>(
  * @template P
  * @param world - The Matter world instance.
  * @param guid - The GUID of the item.
- * @returns The matching item, or undefined if not found.
+ * @param itemPointers - The owning GUID-to-pointer map; omitted only by legacy callers.
+ * @returns The matching item, or undefined when the pointer is missing or malformed, its entity or
+ *   claimed container is gone, or that container lacks the requested GUID.
  */
-export function getItemFromGUID<P extends ValidItemPath>(world: World, guid: string): N<Item<P>> {
-	const itemPointers = store.shared.getState("itemPointers");
-
-	if (itemPointers[guid] === undefined) {
-		return;
-	}
-
-	const pointer = parseItemPointer(itemPointers[guid]);
-	if (pointer === undefined || !world.contains(pointer.entityId)) {
-		return;
-	}
-
-	const itemContainer = pointer.container
-		? world.get(pointer.entityId, Components[pointer.container])!.items
-		: world.get(pointer.entityId, Components.Items)!.items;
-
-	for (const item of itemContainer) {
-		if (item.guid === guid) {
-			return item as Item<P>;
-		}
-	}
-
-	return undefined;
+export function getItemFromGUID<P extends ValidItemPath>(
+	world: World,
+	guid: string,
+	itemPointers?: ItemPointers,
+): N<Item<P>> {
+	const pointers = itemPointers ?? storedItemPointers();
+	return getHeldItem(world, pointers, guid)?.item as N<Item<P>>;
 }
 
 /**
@@ -150,20 +137,35 @@ export function getItemWithIdFromGUID<P extends ValidItemPath, U extends N<boole
 	});
 }
 /**
- * Moves an item between an entity's inventory and hotbar, or from another entity's inventory.
- * Handles cleanup and 'Moved' status for inter-entity transfers.
+ * Moves an item between an entity's inventory and hotbar, or from a ground entity's `Items`
+ * component. A ground pickup removes only the requested item and keeps sibling ground items alive;
+ * picking up the last ground item marks the source moved and despawns it after the delay.
  *
+ * @remarks
+ *   An unresolved pointer (missing, stale, wrong container, or absent GUID) makes this a no-op. A
+ *   pointer owned by another entity's Hotbar or Inventory is also left untouched; only same-entity
+ *   container transfers and ground pickups are supported.
  * @param world - The Matter world instance.
  * @param entityId - The ID of the entity in the world.
  * @param guid - The GUID of the item to move.
  * @param destination - The destination container ("Hotbar" or "Inventory").
+ * @param itemPointers - The owning GUID-to-pointer map; omitted only by legacy callers.
  */
 export function moveItem(
 	world: World,
 	entityId: AnyEntity,
 	guid: string,
 	destination: "Hotbar" | "Inventory",
+	itemPointers?: ItemPointers,
 ): void {
+	const pointers = itemPointers ?? storedItemPointers();
+	const held = getHeldItem(world, pointers, guid);
+	if (held === undefined) {
+		return;
+	}
+
+	const { item } = held;
+	const entityIdForGuid = held.entityId;
 	/*
 	 * No array cast: `World.get` answers a `LuaTuple`, and casting it to a tuple type makes roblox-ts
 	 * index the first return value instead of destructuring the multiple returns. That compiled to
@@ -171,14 +173,11 @@ export function moveItem(
 	 */
 	const [inventory, hotbar] = world.get(entityId, Components.Inventory, Components.Hotbar);
 
-	const item = getItemFromGUID(world, guid)!;
-	const itemPointers = store.shared.getState("itemPointers");
-	const entityIdForGuid = itemEntityId(itemPointers[guid]);
-	if (entityIdForGuid === undefined) {
-		return;
-	}
-
 	if (entityIdForGuid !== entityId) {
+		if (held.container !== undefined) {
+			return;
+		}
+
 		const items = world.get(entityIdForGuid, Components.Items);
 		const itemContainer = destination === "Inventory" ? inventory : hotbar;
 
@@ -189,14 +188,20 @@ export function moveItem(
 
 		assert(itemContainer, `Cannot move item into a ${destination} the entity does not have`);
 
-		// Mark as moved and transfer to the new entity. Clean up the old entity afterwards.
-		world.insert(entityIdForGuid, items.patch({ moved: true }));
+		const remainingItems = items.items.filter((candidate) => candidate.guid !== guid);
 		world.insert(entityId, itemContainer.patch({ items: [...itemContainer.items, item] }));
 
-		// Use task.delay instead of task.defer so it can be mocked in tests
-		task.delay(0, () => {
-			world.despawn(entityIdForGuid);
-		});
+		if (remainingItems.size() === 0) {
+			// Mark as moved and despawn the emptied ground entity afterwards.
+			world.insert(entityIdForGuid, items.patch({ moved: true }));
+
+			// Use task.delay instead of task.defer so it can be mocked in tests
+			task.delay(0, () => {
+				world.despawn(entityIdForGuid);
+			});
+		} else {
+			world.insert(entityIdForGuid, items.patch({ items: remainingItems }));
+		}
 
 		return;
 	}
@@ -224,70 +229,70 @@ export function moveItem(
 /**
  * Removes an item by GUID, optionally specifying the amount to remove.
  *
+ * @remarks
+ *   A provided amount must satisfy `isValidItemAmount` (at least 1; `NaN` fails the check). Invalid
+ *   amounts return `undefined` before pointer lookup or any world/GUID mutation. An omitted amount
+ *   removes the full stack; legal amounts above the stack are clamped to it.
  * @param world - The Matter world instance.
  * @param guid - The GUID of the item to remove.
  * @param amount - The amount to remove (defaults to the item's full amount).
- * @returns The removed item object, or undefined if not found.
+ * @param itemPointers - The owning GUID-to-pointer map; omitted only by legacy callers.
+ * @returns The removed item object, or undefined when the amount is invalid or the item is not
+ *   found.
  */
-export function removeItem(world: World, guid: string, amount?: number): N<Item> {
-	const itemPointers = store.shared.getState("itemPointers");
-	const pointer = parseItemPointer(itemPointers[guid]);
-	if (pointer === undefined) {
+export function removeItem(
+	world: World,
+	guid: string,
+	amount?: number,
+	itemPointers?: ItemPointers,
+): N<Item> {
+	if (amount !== undefined && !isValidItemAmount(amount)) {
 		return undefined;
 	}
 
-	const { container: location, entityId } = pointer;
+	const pointers = itemPointers ?? storedItemPointers();
+	const held = getHeldItem(world, pointers, guid);
+	if (held === undefined) {
+		return undefined;
+	}
+
+	const targetItem = held.item;
+	const component = (
+		held.container !== undefined
+			? world.get(held.entityId, Components[held.container])
+			: world.get(held.entityId, Components.Items)
+	) as ItemContainer;
+	const amountToRemove =
+		amount !== undefined ? math.min(amount, targetItem.amount) : targetItem.amount;
+	const wholeStack = amountToRemove === targetItem.amount;
+	const isOnlyGroundItem = held.container === undefined && component.items.size() === 1;
 
 	let removedItem: N<Item>;
 
-	const removeItemFromContainer = (component: ItemContainer, targetItem: Item): void => {
-		const amountToRemove =
-			amount !== undefined ? math.min(amount, targetItem.amount) : targetItem.amount;
-		let newItems = component.items;
+	if (isOnlyGroundItem && wholeStack) {
+		world.despawn(held.entityId);
+		removedItem = targetItem;
+	} else {
+		const newItems = wholeStack
+			? component.items.filter((item) => item.guid !== guid)
+			: component.items.map((item) =>
+					item.guid === guid ? { ...item, amount: item.amount - amountToRemove } : item,
+				);
 
-		if (amountToRemove === targetItem.amount) {
-			newItems = newItems.filter((item) => item.guid !== guid);
-			removedItem = targetItem;
-		} else {
-			newItems = newItems.map((item) => {
-				return item.guid === guid
-					? { ...item, amount: item.amount - amountToRemove }
-					: item;
-			});
-			removedItem = {
-				...targetItem,
-				amount: amountToRemove,
-				guid: HttpService.GenerateGUID(false),
-			};
-		}
+		removedItem = wholeStack
+			? targetItem
+			: {
+					...targetItem,
+					amount: amountToRemove,
+					guid: HttpService.GenerateGUID(false),
+				};
 
 		world.insert(
-			entityId,
+			held.entityId,
 			component.patch({
 				items: newItems,
 			}),
 		);
-	};
-
-	if (location) {
-		const component: ItemContainer = world.get(entityId, Components[location])!;
-		const targetItem = component.items.find((item) => item.guid === guid);
-
-		if (targetItem) {
-			removeItemFromContainer(component, targetItem);
-		}
-	} else {
-		const component: ItemContainer = world.get(entityId, Components.Items)!;
-		const [targetItem] = component.items;
-
-		if (targetItem) {
-			if (amount !== undefined && amount < targetItem.amount) {
-				removeItemFromContainer(component, targetItem);
-			} else {
-				world.despawn(entityId);
-				removedItem = targetItem;
-			}
-		}
 	}
 
 	if (removedItem?.tool) {

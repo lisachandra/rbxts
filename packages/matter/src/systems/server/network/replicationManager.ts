@@ -15,7 +15,14 @@ import type { SerializedData } from "@rbxts/serio";
 
 import type { ChangeRecord, ComponentKey } from "../../../components";
 import { Components } from "../../../components";
-import { createReplicationTracker, Message, messaging, registry } from "../../../network";
+import {
+	componentIsWithinScope,
+	createReplicationTracker,
+	Message,
+	messaging,
+	registry,
+	shouldReplicateComponentChange,
+} from "../../../network";
 import { meta as hotbarManager } from "../item/hotbarManager";
 import { meta as itemManager } from "../item/itemManager";
 
@@ -33,26 +40,6 @@ type Payload = Record<
 	string,
 	Record<string, { payload?: buffer | { blobs?: Array<defined>; buf?: buffer } }>
 >;
-
-function componentIsWithinScope(
-	world: World,
-	playerEntityId: AnyEntity,
-	componentEntityId: AnyEntity,
-	componentName: ComponentKey,
-): boolean {
-	const scope = world.get(componentEntityId, Components.ReplicationScope);
-	if (!scope) {
-		return true;
-	}
-
-	const entry = scope.find((value) => value.components.includes(componentName));
-	if (!entry) {
-		return true;
-	}
-
-	const idsIncludeEntity = entry.ids.includes(playerEntityId);
-	return entry.mode === "include" ? idsIncludeEntity : !idsIncludeEntity;
-}
 
 function serializeSingleComponent(
 	viewerEntityId: AnyEntity,
@@ -269,19 +256,15 @@ function handleComponentChanges(
 				if (
 					initialized.includes(profile.player) ||
 					(codec.mode === "owner" && targetEntityId !== viewerEntityId) ||
-					!componentIsWithinScope(world, viewerEntityId, targetEntityId, componentName)
-				) {
-					continue;
-				}
-
-				/*
-				 * Never send component removals for entities this client was not
-				 * previously told about: the client cannot apply them, and a nil
-				 * payload for an unknown entity crashes its deserializer.
-				 */
-				if (
-					record.new === undefined &&
-					!tracker.knowsEntity(profile.player, targetEntityId)
+					!shouldReplicateComponentChange(
+						world,
+						tracker,
+						profile.player,
+						viewerEntityId,
+						targetEntityId,
+						componentName,
+						record,
+					)
 				) {
 					continue;
 				}

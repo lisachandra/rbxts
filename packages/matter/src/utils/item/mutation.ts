@@ -1,11 +1,11 @@
 import type { AnyEntity, World } from "@rbxts/matter";
-import { filter } from "@rbxts/sift/Dictionary";
 
 import type { ChangeRecord, Item } from "../../components";
 import { Components, isComponent } from "../../components";
 import type { ItemContainer } from "../../items/types";
 import type { ItemContainerLocation } from "../itemPointer";
 import { parseItemPointer } from "../itemPointer";
+import { cleanRemovedComponentPointers } from "./pointers";
 
 /**
  * A component that stores items: a ground entity's `Items`, or an entity's `Hotbar` / `Inventory`.
@@ -155,22 +155,11 @@ export function cleanItemPointers(
 	itemPointers: Record<string, string>,
 ): Record<string, string> {
 	const previous = record.old;
-
-	if (previous === undefined) {
-		return itemPointers;
-	}
-
-	if (isComponent(previous, "Items")) {
+	if (previous !== undefined && isComponent(previous, "Items")) {
 		previous.model.Destroy();
-
-		if (previous.moved === true) {
-			return itemPointers;
-		}
 	}
 
-	return filter(itemPointers, (_, key) => {
-		return !previous.items.some((item) => item.guid === key);
-	}) as Record<string, string>;
+	return cleanRemovedComponentPointers(record, itemPointers) as Record<string, string>;
 }
 
 function getItemContainer(

@@ -20,6 +20,7 @@ function handleToolEquip(
 	entityId: AnyEntity,
 	character: Character,
 	tool: Tool,
+	itemPointers: ServerState["itemPointers"],
 ): void {
 	task.spawn(() => {
 		const toolGrip = character.Torso.WaitForChild("ToolGrip", 1);
@@ -34,7 +35,7 @@ function handleToolEquip(
 		toolGrip.Part1 = tool.FindFirstChild<BasePart>("Attach");
 	});
 
-	const item = getItemFromGUID(world, tool.GetAttribute<string>("guid")!);
+	const item = getItemFromGUID(world, tool.GetAttribute<string>("guid")!, itemPointers);
 
 	const hotbar = world.get(entityId, Components.Hotbar);
 	if (hotbar) {
@@ -69,7 +70,7 @@ function didHotbarInitialize(
  * Synchronizes the hotbar's equipped item with in-game tools and updates state
  * accordingly.
  */
-function system(world: World): void {
+function system(world: World, crate: Crate<ServerState>): void {
 	for (const [entityId, hotbar] of world.query(Components.Hotbar)) {
 		didHotbarInitialize(world, entityId, hotbar);
 
@@ -83,7 +84,7 @@ function system(world: World): void {
 				continue;
 			}
 
-			handleToolEquip(world, entityId, humanoid.Parent, tool);
+			handleToolEquip(world, entityId, humanoid.Parent, tool, crate.getState("itemPointers"));
 			break;
 		}
 

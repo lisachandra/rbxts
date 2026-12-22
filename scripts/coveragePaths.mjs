@@ -36,9 +36,10 @@
  * that file belongs to `matter` and is only a dependency row in `platform` and `ui`.
  *
  * The floors were raised again on 2026-12-22 after the lane specs landed, to the measured owned-only
- * values. `repository` crossed the 90% destination (`4603/5097` lines); `demo` and `matter` remain
- * below 90% (`85.08%` and `89.93%`), with the bootstrap entry scripts and r-engine parity gaps as
- * the remaining uncovered lines.
+ * values. `repository` crossed the 90% destination (`4603/5097` lines); the matter item-pointer seam
+ * then raised `matter` to `90.1%` (`2595/2880` lines) and `repository` to `90.4%` (`4643/5136`
+ * lines). `demo` remains below 90% (`85.08%`), with the bootstrap entry scripts and r-engine parity
+ * gaps as the remaining uncovered lines.
  *
  * `repository` folds every measured lane's owned counts, so it keeps holding as lanes come and go;
  * a lane floor disappears the day that lane stops reporting — as a failure, per `checkFloors`.
@@ -46,11 +47,11 @@
 export const FLOORS = new Map([
 	["core", 90.26],
 	["demo", 85.08],
-	["matter", 89.93],
+	["matter", 90.1],
 	["platform", 94.04],
 	["react-router", 100],
 	["react-template", 91.45],
-	["repository", 90.31],
+	["repository", 90.4],
 	["ui", 99],
 ]);
 
