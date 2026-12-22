@@ -268,6 +268,30 @@ describe("server systems", () => {
 		fixture.cleanup();
 	});
 
+	it("should clean up a hotbar item's tool when the player backpack is unavailable", () => {
+		expect.assertions(3);
+
+		const fixture = createPlayerToolFixture();
+		const { backpack, entity, harness, item, rig } = fixture;
+		const createdTool = harness.world.get(entity, Components.Hotbar)!.items[0]!.tool!;
+
+		expect(createdTool.Parent).toBe(backpack);
+
+		(rig.player as unknown as { Backpack?: Backpack }).Backpack = undefined;
+		harness.world.insert(
+			entity,
+			Components.Inventory({ items: [item] }),
+			Components.Hotbar({ equipped: "", items: [], order: [] }),
+		);
+		harness.world.commitCommands();
+		harness.fire();
+
+		expect(harness.errors.size()).toBe(0);
+		expect(createdTool.Parent).toBeUndefined();
+
+		fixture.cleanup();
+	});
+
 	it("should attach a fresh tool when a moved item returns to the hotbar", () => {
 		expect.assertions(7);
 
