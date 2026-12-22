@@ -365,8 +365,8 @@ export interface TeleportInitRetryPolicy {
  * @remarks
  *   Pure so the retry policy can be checked without a live `TeleportService` or scheduler.
  *   `Flooded` and `Failure` use the configured `flood_delay` and `retry_delay`; terminal and
- *   unexpected outcomes stop without retrying, and retryable results stop once `state.retries`
- *   reaches the configured `attempts` bound.
+ *   unexpected outcomes stop without retrying, a pending retry stops so events cannot stack, and
+ *   retryable results stop once `state.retries` reaches the configured `attempts` bound.
  * @param result - The result reported by `TeleportService.TeleportInitFailed`.
  * @param state - Retry state for the same player and target place.
  * @param policy - Configured retry limits and delays.
@@ -380,6 +380,10 @@ export function decideTeleportInitRetry(
 	const classification = classifyTeleportInitResult(result);
 	if (classification.kind !== "retryable") {
 		return { action: "stop", reason: classification.kind };
+	}
+
+	if (state.pending) {
+		return { action: "stop", reason: "already-retrying" };
 	}
 
 	if (state.retries >= policy.attempts) {

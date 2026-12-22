@@ -108,4 +108,19 @@ describe("decideTeleportInitRetry", () => {
 			}),
 		).toEqual({ action: "stop", reason: "attempts-exhausted" });
 	});
+
+	it("should ignore a retryable result while a retry is already pending for the player and place", () => {
+		expect.assertions(2);
+
+		const pendingState = { pending: true, playerPresent: true, retries: 0 };
+
+		expect(decideTeleportInitRetry(Enum.TeleportResult.Flooded, pendingState, POLICY)).toEqual({
+			action: "stop",
+			reason: "already-retrying",
+		});
+		expect(decideTeleportInitRetry(Enum.TeleportResult.Failure, pendingState, POLICY)).toEqual({
+			action: "stop",
+			reason: "already-retrying",
+		});
+	});
 });
