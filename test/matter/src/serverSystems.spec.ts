@@ -6,8 +6,8 @@ import { describe, expect, it } from "@rbxts/jest-globals";
 import { type AnyEntity, None } from "@rbxts/matter";
 import { ReplicatedStorage } from "@rbxts/services";
 
-import { createFakeRig, createFakeTool } from "./systemFixtures";
-import { createSystemHarness } from "./systemHarness";
+import { type FakeRig, createFakeRig, createFakeTool } from "./systemFixtures";
+import { createSystemHarness, type SystemHarness } from "./systemHarness";
 
 const potionPath = ["Consumable", "Potion"] as unknown as ValidItemPath;
 
@@ -17,6 +17,84 @@ function makePotion(guid: string) {
 		data: { healAmount: 25 },
 		guid,
 		id: potionPath,
+	};
+}
+
+function definePotionItem(): void {
+	defineItems({
+		Consumable: {
+			children: {
+				Potion: {
+					defaultData: { healAmount: 25 },
+				},
+			},
+		},
+	});
+}
+
+function installPotionToolTemplate(): { cleanup(): void } {
+	const toolsRoot = new Instance("Folder");
+	toolsRoot.Name = "Consumable";
+	toolsRoot.Parent = ReplicatedStorage.Tools;
+	const potionFolder = new Instance("Folder");
+	potionFolder.Name = "Potion";
+	potionFolder.Parent = toolsRoot;
+	const templateTool = new Instance("Tool");
+	templateTool.Name = "Tool";
+	templateTool.Parent = potionFolder;
+
+	return {
+		cleanup() {
+			toolsRoot.Destroy();
+			templateTool.Destroy();
+		},
+	};
+}
+
+interface PlayerToolFixture {
+	backpack: Backpack;
+	cleanup(): void;
+	entity: AnyEntity;
+	harness: SystemHarness;
+	item: ReturnType<typeof makePotion>;
+	rig: FakeRig;
+}
+
+function createPlayerToolFixture(): PlayerToolFixture {
+	definePotionItem();
+	const template = installPotionToolTemplate();
+	const rig = createFakeRig();
+	const backpack = new Instance("Backpack");
+	(rig.player as unknown as { Backpack: Backpack }).Backpack = backpack;
+	const previousWorld = store.world;
+	const previousSharedPointers = store.shared.getState("itemPointers");
+	const harness = createSystemHarness({ systemKey: "serverToolManager" });
+	store.shared.update({ itemPointers: () => ({}) });
+
+	const item = makePotion("guid-1");
+	const entity = harness.world.spawn(
+		Components.Profile({ janitor: {} as never, player: rig.player }),
+		Components.Inventory({ items: [] }),
+		Components.Hotbar({ equipped: "", items: [item], order: ["guid-1"] }),
+	) as AnyEntity;
+	harness.world.commitCommands();
+	harness.fire();
+
+	return {
+		backpack,
+		cleanup() {
+			harness.world.despawn(entity);
+			harness.world.commitCommands();
+			harness.close();
+			store.world = previousWorld;
+			store.shared.update({ itemPointers: () => previousSharedPointers });
+			backpack.Destroy();
+			template.cleanup();
+		},
+		entity,
+		harness,
+		item,
+		rig,
 	};
 }
 
@@ -111,6 +189,29 @@ describe("server systems", () => {
 		npcFolder.Destroy();
 		toolsRoot.Destroy();
 		templateTool.Destroy();
+	});
+
+	it("should detach a player hotbar item's tool when the item leaves the hotbar", () => {
+		expect.assertions(3);
+
+		const fixture = createPlayerToolFixture();
+		const { backpack, entity, harness, item } = fixture;
+		const createdTool = harness.world.get(entity, Components.Hotbar)!.items[0]!.tool!;
+
+		expect(createdTool.Parent).toBe(backpack);
+
+		harness.world.insert(
+			entity,
+			Components.Inventory({ items: [item] }),
+			Components.Hotbar({ equipped: "", items: [], order: [] }),
+		);
+		harness.world.commitCommands();
+		harness.fire();
+
+		expect(harness.errors.size()).toBe(0);
+		expect(createdTool.Parent).toBeUndefined();
+
+		fixture.cleanup();
 	});
 
 	it("should initialize hotbar equipment and react to tool child events", async () => {

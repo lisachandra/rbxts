@@ -14,6 +14,14 @@ import { Components, type Item } from "../../../components";
 import { getItemTool } from "../../../utils/item/lookup";
 import { meta as itemManager } from "./itemManager";
 
+function detachRemovedTools(itemsToRemove: Array<Item>): void {
+	for (const item of itemsToRemove) {
+		if (item.tool !== undefined && item.tool.Parent !== undefined) {
+			item.tool.Parent = undefined;
+		}
+	}
+}
+
 function handleToolCreation(itemsToAdd: Array<Item>, hotbar: Instance): void {
 	for (const item of itemsToAdd) {
 		const tool = item.tool ?? getItemTool(item.id)!.Clone();
@@ -53,6 +61,7 @@ function system(world: World): void {
 			? profile.player.Backpack!
 			: (store.hotbar.FindFirstChild(`${entityId}`) ?? new Instance("Folder"));
 
+		detachRemovedTools(itemsToRemove);
 		handleToolCreation(itemsToAdd, hotbar);
 	}
 }
