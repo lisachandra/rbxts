@@ -380,15 +380,16 @@ export function spawnItem<P extends ValidItemPath>(
 /**
  * Finds the nearest item matching a target item ID within the world.
  *
- * Iterates through all entities with an `Items` component and returns the closest one that matches
- * the target item ID, excluding items that have been moved or are already known.
+ * Iterates through all entities with an `Items` component, checks every item on each entity, and
+ * returns the closest entity holding an item that matches the target item ID, excluding entities
+ * that have been moved or are already known.
  *
  * @param world - The Matter world instance to query.
  * @param targetItemId - The item ID path to search for.
  * @param gameObject - The model to measure distance from.
  * @param knownPoints - Optional map of entity IDs to positions that should be excluded from the
  *   search.
- * @returns The nearest matching item with its entity ID, magnitude (distance), and position, or
+ * @returns The nearest matching entity's entity ID, magnitude (distance), and position, or
  *   `undefined` if none found.
  */
 export function findNearestItem(
@@ -414,8 +415,8 @@ export function findNearestItem(
 	for (const [entityId, { items, model, moved }] of world.query(Components.Items)) {
 		if (
 			moved === true ||
-			!targetItemId.every((key, index) => items[0]?.id[index] === key) ||
-			(knownPoints !== undefined && entityId in knownPoints)
+			(knownPoints !== undefined && entityId in knownPoints) ||
+			!items.some((item) => targetItemId.every((key, index) => item.id[index] === key))
 		) {
 			continue;
 		}

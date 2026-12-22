@@ -15,6 +15,25 @@ import { beforeEach, describe, expect, it } from "@rbxts/jest-globals";
 import { type AnyEntity, World } from "@rbxts/matter";
 
 const potionPath = ["Consumable", "Potion"] as unknown as ValidItemPath;
+const rockPath = ["Consumable", "Rock"] as unknown as ValidItemPath;
+
+function positionedModel(position: Vector3): Model {
+	const model = new Instance("Model");
+	const part = new Instance("Part");
+	part.Size = new Vector3(1, 1, 1);
+	part.Parent = model;
+	model.PrimaryPart = part;
+	model.PivotTo(new CFrame(position));
+	return model;
+}
+
+function potion(guid: string) {
+	return { amount: 1, data: { healAmount: 25 }, guid, id: potionPath };
+}
+
+function rock(guid: string) {
+	return { amount: 1, data: {}, guid, id: rockPath };
+}
 
 describe("item state helpers", () => {
 	let world: World;
@@ -25,6 +44,9 @@ describe("item state helpers", () => {
 				children: {
 					Potion: {
 						defaultData: { healAmount: 25 },
+					},
+					Rock: {
+						defaultData: {},
 					},
 				},
 			},
@@ -105,5 +127,26 @@ describe("item state helpers", () => {
 		const equipped = getEquippedItemWithId(world, entity, potionPath);
 
 		expect(equipped?.guid).toBe("guid-b");
+	});
+
+	describe("findNearestItem", () => {
+		it("should find a ground entity when the matching item is not first", () => {
+			expect.assertions(3);
+
+			const gameObject = positionedModel(new Vector3(0, 0, 0));
+			const groundModel = positionedModel(new Vector3(10, 0, 0));
+			const ground = world.spawn(
+				Components.Items({
+					items: [potion("g-potion"), rock("g-rock")],
+					model: groundModel,
+				}),
+			) as AnyEntity;
+
+			const result = findNearestItem(world, rockPath, gameObject);
+
+			expect(result?.entityId).toBe(ground);
+			expect(result?.magnitude).toBe(10);
+			expect(result?.position).toEqual(new Vector3(10, 0, 0));
+		});
 	});
 });
