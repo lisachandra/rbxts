@@ -25,14 +25,6 @@
 		},
 		{
 			"issues": [
-				"122"
-			],
-			"name": "react-router-history",
-			"notes": "Single-member batch for #122. No overlap with other batches.",
-			"title": "react-router: History navigation semantics"
-		},
-		{
-			"issues": [
 				"123"
 			],
 			"name": "react-template-studio-watch",
@@ -50,6 +42,6 @@
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-22T11:48:01.979Z",
+	"updatedAt": "2026-12-22T11:48:10.861Z",
 	"version": 3
 }
