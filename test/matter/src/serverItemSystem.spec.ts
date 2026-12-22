@@ -752,4 +752,65 @@ describe("server item system packet guards", () => {
 
 		cleanupGuard(setup, [actor]);
 	});
+
+	it("should apply valid item packets after rejected packets in the same system pass", () => {
+		expect.assertions(9);
+
+		const setup = createGuardEnvironment({ "g-drop": 2, "g-ground": 7, "g-move": 1 });
+		const dropRig = createFakeRig();
+		const moveActor = setup.harness.world.spawn(
+			Components.Profile({ janitor: {} as never, player: setup.rig.player }),
+			Components.Inventory({ items: [potion("g-move")] }),
+			Components.Hotbar({ equipped: "", items: [], order: [] }),
+		) as AnyEntity;
+		const dropActor = setup.harness.world.spawn(
+			Components.Profile({ janitor: {} as never, player: dropRig.player }),
+			Components.Inventory({ items: [potion("g-drop", 2)] }),
+		) as AnyEntity;
+		setup.rig.attributes.set("serverEntityId", moveActor);
+		dropRig.attributes.set("serverEntityId", dropActor);
+		setup.harness.world.commitCommands();
+		setup.harness.fire();
+
+		const badRig = createFakeRig();
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, badRig.player, {
+			destination: true,
+			guid: 7,
+		});
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, setup.rig.player, {
+			destination: false,
+			guid: 1,
+		});
+		setup.harness.messaging.dispatch("server", Message.DropItem, dropRig.player, {
+			amount: 2,
+			guid: 2,
+		});
+		setup.harness.fire();
+
+		const moveInventory = setup.harness.world.get(moveActor, Components.Inventory);
+		const moveHotbar = setup.harness.world.get(moveActor, Components.Hotbar);
+		const dropInventory = setup.harness.world.get(dropActor, Components.Inventory);
+		const groundComponent = setup.harness.world.get(setup.ground, Components.Items);
+		const allGroundItems = new Array<{ entityId: AnyEntity; item: Item }>();
+		for (const [entityId, component] of setup.harness.world.query(Components.Items)) {
+			for (const item of component.items) {
+				allGroundItems.push({ entityId, item });
+			}
+		}
+
+		const dropped = allGroundItems.find(({ item }) => item.guid === "g-drop")!;
+		const pointers = setup.crate.state.itemPointers as Record<string, string>;
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(moveHotbar?.items.some((item) => item.guid === "g-move")).toBe(true);
+		expect(moveInventory?.items.size()).toBe(0);
+		expect(pointers["g-move"]).toBe(`${moveActor}_Hotbar`);
+		expect(dropInventory?.items.size()).toBe(0);
+		expect(dropped.item.amount).toBe(2);
+		expect(pointers["g-drop"]).toBe(`${dropped.entityId}`);
+		expect(pointers["g-ground"]).toBe(`${setup.ground}`);
+		expect(groundComponent?.items.size()).toBe(1);
+
+		cleanupGuard(setup, [moveActor, dropActor]);
+	});
 });
