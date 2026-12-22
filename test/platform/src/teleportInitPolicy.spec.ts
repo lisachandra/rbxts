@@ -343,4 +343,22 @@ describe("createTeleportInitFailureHandler", () => {
 
 		configureTeleport({});
 	});
+
+	it("should cancel a pending retry when a terminal result arrives for the same player and place", () => {
+		expect.assertions(2);
+
+		configureTeleport({ attempts: 3, flood_delay: 5, retry_delay: 1 });
+		const { attempts, handler, schedules } = createHandlerFixture();
+		const player = fakePlayer(108);
+		const options = fakeOptions();
+
+		handler(player, Enum.TeleportResult.Flooded, "flooded", 123, options);
+		handler(player, Enum.TeleportResult.GameFull, "full", 123, options);
+		schedules[0]!.callback();
+
+		expect(schedules.size()).toBe(1);
+		expect(attempts.size()).toBe(0);
+
+		configureTeleport({});
+	});
 });

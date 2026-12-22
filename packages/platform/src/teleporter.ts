@@ -558,6 +558,10 @@ export function createTeleportInitFailureHandler(
 		budget.pending = true;
 
 		effects.schedule(decision.delay, () => {
+			if (budgets.get(key) !== budget) {
+				return;
+			}
+
 			budget.pending = false;
 
 			if (player.Parent === undefined) {
