@@ -365,4 +365,29 @@ describe("useDocument", () => {
 		expect(await settle(scheduler, "Player_20")).toBe(true);
 		expect(useDocument(healthy, 20).document).toBeDefined();
 	});
+
+	it("should not retry an exhausted session while the player is still connected", async () => {
+		expect.assertions(4);
+
+		const kicks = new Array<string>();
+		const { store: failingStore } = createTestStore();
+		const failing = failingStore as unknown as dataforge.Store<CollectionData>;
+		const player = createMockPlayer("Player_21", kicks);
+		failingStore.close();
+
+		for (let round = 0; round < 3; round++) {
+			useDocument(failing, 21, player);
+			await drainFailure();
+		}
+
+		expect(kicks.size()).toBe(1);
+
+		const { store: healthyStore } = createTestStore();
+		const healthy = healthyStore as unknown as dataforge.Store<CollectionData>;
+		const recovered = useDocument(healthy, 21, player);
+
+		expect(recovered.document).toBeUndefined();
+		expect(store.documents.Player_21).toBeUndefined();
+		expect(kicks.size()).toBe(1);
+	});
 });
