@@ -29,6 +29,12 @@ function handleToolEquip(
 		return;
 	}
 
+	const item = getItemFromGUID(world, guid, itemPointers);
+	if (item === undefined) {
+		Log.Debug(`[hotbarManager] ignored tool for guid ${guid}: item is not live`);
+		return;
+	}
+
 	task.spawn(() => {
 		const toolGrip = character.Torso.WaitForChild("ToolGrip", 1);
 		if (
@@ -41,8 +47,6 @@ function handleToolEquip(
 
 		toolGrip.Part1 = tool.FindFirstChild<BasePart>("Attach");
 	});
-
-	const item = getItemFromGUID(world, guid, itemPointers);
 
 	const hotbar = world.get(entityId, Components.Hotbar);
 	if (hotbar) {
