@@ -1,6 +1,10 @@
-import { classifyTeleportInitResult } from "@lisachandra/platform/teleporter";
+import {
+	classifyTeleportInitResult,
+	decideTeleportInitRetry,
+} from "@lisachandra/platform/teleporter";
 import { describe, expect, it } from "@rbxts/jest-globals";
 
+const FRESH_STATE = { pending: false, playerPresent: true, retries: 0 };
 const TERMINAL_RESULTS = [
 	Enum.TeleportResult.GameFull,
 	Enum.TeleportResult.GameNotFound,
@@ -40,5 +44,22 @@ describe("classifyTeleportInitResult", () => {
 		expect(
 			classifyTeleportInitResult({ Name: "FutureResult" } as unknown as Enum.TeleportResult),
 		).toEqual({ kind: "unexpected" });
+	});
+});
+
+describe("decideTeleportInitRetry", () => {
+	it("should retry Flooded after flood_delay and Failure after retry_delay", () => {
+		expect.assertions(2);
+
+		const policy = { attempts: 3, flood_delay: 7, retry_delay: 2 };
+
+		expect(decideTeleportInitRetry(Enum.TeleportResult.Flooded, FRESH_STATE, policy)).toEqual({
+			action: "retry",
+			delay: 7,
+		});
+		expect(decideTeleportInitRetry(Enum.TeleportResult.Failure, FRESH_STATE, policy)).toEqual({
+			action: "retry",
+			delay: 2,
+		});
 	});
 });

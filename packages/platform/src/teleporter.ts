@@ -326,6 +326,67 @@ export function classifyTeleportInitResult(
 	return { kind: "unexpected" };
 }
 
+/** Why the failure policy stopped retrying a teleport init failure. */
+export type TeleportInitStopReason =
+	| "terminal"
+	| "unexpected"
+	| "player-absent"
+	| "already-retrying"
+	| "attempts-exhausted";
+
+/** What the failure policy decided for one `TeleportInitFailed` result. */
+export type TeleportInitRetryDecision =
+	| { action: "retry"; delay: number }
+	| { action: "stop"; reason: TeleportInitStopReason };
+
+/** Retry state for one player and target place. */
+export interface TeleportInitRetryState {
+	/** True while a retry timer for this player and place is waiting to fire. */
+	pending: boolean;
+	/** True while the failed player is still in the current server. */
+	playerPresent: boolean;
+	/** Retries already scheduled from the init-failure path for this player and place. */
+	retries: number;
+}
+
+/** Retry limits and delays from {@link TeleportConfig}. */
+export interface TeleportInitRetryPolicy {
+	/** Max init-failure retries allowed for one player/place chain. */
+	attempts: number;
+	/** Delay before retrying a Flooded result, in seconds. */
+	flood_delay: number;
+	/** Delay before retrying a Failure result, in seconds. */
+	retry_delay: number;
+}
+
+/**
+ * Decides whether a `TeleportInitFailed` outcome should be retried and how long to wait.
+ *
+ * @remarks
+ *   Pure so the retry policy can be checked without a live `TeleportService` or scheduler.
+ *   `Flooded` and `Failure` use the configured `flood_delay` and `retry_delay`; terminal and
+ *   unexpected outcomes stop without retrying.
+ * @param result - The result reported by `TeleportService.TeleportInitFailed`.
+ * @param state - Retry state for the same player and target place.
+ * @param policy - Configured retry limits and delays.
+ * @returns A retry decision carrying the delay in seconds, or a stop reason.
+ */
+export function decideTeleportInitRetry(
+	result: Enum.TeleportResult,
+	_state: TeleportInitRetryState,
+	policy: TeleportInitRetryPolicy,
+): TeleportInitRetryDecision {
+	const classification = classifyTeleportInitResult(result);
+	if (classification.kind !== "retryable") {
+		return { action: "stop", reason: classification.kind };
+	}
+
+	return {
+		action: "retry",
+		delay: classification.delay === "flood_delay" ? policy.flood_delay : policy.retry_delay,
+	};
+}
+
 /**
  * Teleports a group of players to a specified place, retrying upon failure.
  *
