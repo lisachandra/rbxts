@@ -1,0 +1,171 @@
+import { History, Router, useRouteMatch, useRouter } from "@lisachandra/react-router";
+import { describeEachReactMode } from "@lisachandra/test/react";
+import { describe, expect, it } from "@rbxts/jest-globals";
+import * as React from "@rbxts/react";
+
+describe("history", () => {
+	it("should default to a single root entry and clamp navigation", () => {
+		expect.assertions(4);
+
+		const history = new History();
+		const changes = new Array<[string, object]>();
+		history.onChanged.Connect((path, state) => {
+			changes.push([path, state]);
+		});
+
+		expect(history.location.path).toBe("/");
+
+		history.go(-1);
+
+		expect(history.location.path).toBe("/");
+
+		history.go(1);
+
+		expect(history.location.path).toBe("/");
+		expect(changes).toHaveLength(2);
+	});
+
+	it("should navigate between entries and fire the changed signal", () => {
+		expect.assertions(6);
+
+		const history = new History(["/a", "/b", "/c"], 2);
+		const changes = new Array<string>();
+		history.onChanged.Connect((path) => {
+			changes.push(path);
+		});
+
+		expect(history.location.path).toBe("/b");
+
+		history.goBack();
+
+		expect(history.location.path).toBe("/a");
+
+		history.goToEnd();
+
+		expect(history.location.path).toBe("/c");
+
+		history.goForward();
+
+		expect(history.location.path).toBe("/c");
+
+		history.goToStart();
+
+		expect(history.location.path).toBe("/a");
+		expect(changes).toEqual(["/a", "/c", "/c", "/a"]);
+	});
+
+	it("should push after discarding forward history and replace the last entry", () => {
+		expect.assertions(6);
+
+		const history = new History(["/a", "/b", "/c"], 2);
+		const paths = new Array<string>();
+		history.onChanged.Connect((path) => {
+			paths.push(path);
+		});
+
+		history.goBack();
+		history.push("/d", { from: "push" });
+
+		expect(history.location.path).toBe("/d");
+		expect(history.location.state).toEqual({ from: "push" });
+
+		history.goBack();
+
+		expect(history.location.path).toBe("/a");
+
+		history.goForward();
+
+		expect(history.location.path).toBe("/d");
+
+		history.replace("/e");
+
+		expect(history.location.path).toBe("/e");
+		expect(paths).toEqual(["/a", "/d", "/a", "/d", "/e"]);
+	});
+
+	it("should skip future-entry removal when nothing is ahead and keep default state", () => {
+		expect.assertions(3);
+
+		const history = new History(["/a"], 1);
+		history.push("/b");
+
+		expect(history.location.path).toBe("/b");
+		expect(history.location.state).toEqual({});
+
+		history.push("/c", { value: 1 });
+		history.replace("/d", { value: 2 });
+
+		expect(history.location.state).toEqual({ value: 2 });
+	});
+});
+
+describe("router components", () => {
+	describeEachReactMode("router (%s)", ({ render }) => {
+		it("should provide the router context and route match to descendants", () => {
+			expect.assertions(4);
+
+			const history = new History(["/users/42"], 1);
+			let seenPath = "";
+			let seenId: string | undefined;
+			let sawRouter = false;
+
+			function Probe() {
+				const router = useRouter();
+				const match = useRouteMatch({ path: "/users/:id" });
+
+				seenPath = router.location.path;
+				seenId = match?.id;
+				sawRouter = router.history === history;
+
+				return <></>;
+			}
+
+			const { rerender, unmount } = render(
+				<Router history={history}>
+					<Probe />
+				</Router>,
+			);
+
+			expect(seenPath).toBe("/users/42");
+			expect(seenId).toBe("42");
+			expect(sawRouter).toBe(true);
+
+			history.push("/users/7");
+			rerender(
+				<Router history={history}>
+					<Probe />
+				</Router>,
+			);
+
+			expect(seenPath).toBe("/users/7");
+
+			unmount();
+		});
+
+		it("should create a default history when none is provided and leave unmatched routes undefined", () => {
+			expect.assertions(2);
+
+			let seenPath = "";
+			let seenMatch: unknown = "sentinel";
+
+			function Probe() {
+				const router = useRouter();
+				seenPath = router.location.path;
+				seenMatch = useRouteMatch({ path: "/missing/:id" });
+
+				return <></>;
+			}
+
+			const { unmount } = render(
+				<Router>
+					<Probe />
+				</Router>,
+			);
+
+			expect(seenPath).toBe("/");
+			expect(seenMatch).toBeUndefined();
+
+			unmount();
+		});
+	});
+});

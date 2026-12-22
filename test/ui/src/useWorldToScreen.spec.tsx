@@ -117,6 +117,19 @@ describe("projectWorldToScreen", () => {
 			projectWorldToScreen(behind, new Vector2(100, 100), (value) => value),
 		).toBeUndefined();
 	});
+
+	it("should answer undefined when the camera is absent", () => {
+		expect.assertions(1);
+
+		const original = Workspace.CurrentCamera;
+		Workspace.CurrentCamera = undefined as never;
+
+		expect(
+			projectWorldToScreen(new Vector3(), new Vector2(100, 100), (value) => value),
+		).toBeUndefined();
+
+		Workspace.CurrentCamera = original;
+	});
 });
 
 describe("useWorldToScreen", () => {
@@ -190,6 +203,45 @@ describe("useWorldToScreen", () => {
 
 			expect(hasGetValue).toBe(true);
 			expect(hasMap).toBe(true);
+		});
+
+		it("should update the binding as the position moves ahead of and behind the camera", () => {
+			expect.assertions(2);
+
+			const view = camera();
+			const ahead = aheadOf(10);
+			const behind = view.CFrame.Position.sub(view.CFrame.LookVector.mul(10));
+			let resultBinding: undefined | ReturnType<typeof useWorldToScreen>;
+
+			function TestComponent({ target }: { target: Vector3 }) {
+				const [position, setPosition] = React.useBinding(new Vector3());
+				const [size] = React.useBinding(new Vector2(100, 100));
+				resultBinding = useWorldToScreen(position, size);
+
+				React.useEffect(() => {
+					setPosition(target);
+				}, [target]);
+
+				return <></>;
+			}
+
+			const { rerender, unmount } = render(
+				<AppContext.Provider value={contextValue}>
+					<TestComponent target={ahead} />
+				</AppContext.Provider>,
+			);
+
+			expect((resultBinding!.getValue() as { onScreen: boolean }).onScreen).toBe(true);
+
+			rerender(
+				<AppContext.Provider value={contextValue}>
+					<TestComponent target={behind} />
+				</AppContext.Provider>,
+			);
+
+			expect((resultBinding!.getValue() as { onScreen: boolean }).onScreen).toBe(false);
+
+			unmount();
 		});
 	});
 });

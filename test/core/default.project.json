@@ -5,6 +5,9 @@
 		"$className": "DataModel",
 		"ReplicatedStorage": {
 			"$className": "ReplicatedStorage",
+			"Animations": {
+				"$className": "Folder"
+			},
 			"TS": {
 				"$className": "Folder",
 				"tests": {

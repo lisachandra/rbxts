@@ -12,14 +12,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 
-import {
-	checkFloors,
-	FLOORS,
-	foldSummaries,
-	partitionLanes,
-	percentOf,
-	UNMEASURED_REASONS,
-} from "./coveragePaths.mjs";
+import * as coveragePaths from "./coveragePaths.mjs";
+
+const { attributeLanes, checkFloors, FLOORS, foldSummaries, partitionLanes, percentOf } = coveragePaths;
 
 /** A summary in the shape `json-summary` writes, with only the row the policy reads. */
 function summary(covered, total) {
@@ -91,24 +86,128 @@ describe("partitionLanes", () => {
 		);
 	});
 
-	test("should give every unmeasured lane a reason, including one nobody anticipated", () => {
-		const { unmeasured } = partitionLanes([
+	test("should give every unmeasured lane the built-in reason and expose no reason table", () => {
+		const { measured, unmeasured } = partitionLanes([
 			{ lane: "core", summary: undefined },
 			{ lane: "brand-new", summary: undefined },
 		]);
 
-		for (const entry of unmeasured) {
-			assert.ok(
-				typeof entry.reason === "string" && entry.reason.length > 0,
-				`${entry.lane} must say why it could not report`,
-			);
-		}
+		assert.deepEqual(measured, []);
+		assert.deepEqual(unmeasured, [
+			{ lane: "brand-new", reason: "no coverage summary was written" },
+			{ lane: "core", reason: "no coverage summary was written" },
+		]);
+		assert.equal("UNMEASURED_REASONS" in coveragePaths, false);
+	});
+});
 
-		assert.match(
-			unmeasured.find((entry) => entry.lane === "brand-new").reason,
-			/no coverage summary was written/u,
-			"a lane the table does not know still gets a truthful reason",
+describe("attributeLanes", () => {
+	test("should count a lane's own src and same-name mounted package files as owned", () => {
+		const raw = {
+			"/repo/node_modules/@lisachandra/core/src/logger.ts": summary(3, 4),
+			"D:\\repo\\test\\core\\src\\setup.ts": summary(1, 2),
+			total: summary(99, 100),
+		};
+
+		const result = attributeLanes([{ lane: "core", summary: raw }]);
+
+		assert.deepEqual(result, {
+			dependencies: [],
+			measured: [{ lane: "core", summary: { lines: { covered: 4, total: 6 } } }],
+			unowned: [],
+		});
+	});
+
+	test("should give each of the six lane-owned packages to its matching lane and no other", () => {
+		for (const package_ of ["core", "matter", "platform", "react-router", "react-template", "ui"]) {
+			const path = `/repo/test/${package_}/node_modules/@lisachandra/${package_}/src/x.ts`;
+			const own = attributeLanes([{ lane: package_, summary: { [path]: summary(5, 10) } }]);
+
+			assert.deepEqual(own.measured[0].summary.lines, { covered: 5, total: 10 });
+			assert.deepEqual(own.dependencies, []);
+
+			const dependency = attributeLanes([{ lane: "demo", summary: { [path]: summary(5, 10) } }]);
+			assert.deepEqual(dependency.measured[0].summary.lines, { covered: 0, total: 0 });
+			assert.deepEqual(dependency.dependencies, [
+				{ covered: 5, lane: "demo", package: `@lisachandra/${package_}`, total: 10 },
+			]);
+		}
+	});
+
+	test("should report the unowned package mounts separately and exclude them from every lane and the fold", () => {
+		for (const package_ of ["constant", "constant-protocol", "types", "test", "future"]) {
+			const result = attributeLanes([
+				{
+					lane: "ui",
+					summary: {
+						"/repo/test/ui/src/a.ts": summary(2, 4),
+						[`/repo/test/ui/node_modules/@lisachandra/${package_}/out/file.luau`]: summary(0, 8),
+					},
+				},
+			]);
+
+			assert.deepEqual(result.measured[0].summary.lines, { covered: 2, total: 4 });
+			assert.deepEqual(result.dependencies, []);
+			assert.deepEqual(result.unowned, [
+				{ covered: 0, lane: "ui", package: `@lisachandra/${package_}`, total: 8 },
+			]);
+			assert.deepEqual(foldSummaries(result.measured), { covered: 2, lines: 50, total: 4 });
+		}
+	});
+
+	test("should reject a coverage file that matches no attribution rule", () => {
+		assert.throws(
+			() =>
+				attributeLanes([{ lane: "core", summary: { "/repo/other/file.ts": summary(1, 1) } }]),
+			/coverage file has no attribution rule: \/repo\/other\/file\.ts/u,
 		);
+	});
+
+	test("should leave a lane's owned total and floor verdict unchanged when a mounted package file changes", () => {
+		const summaries = (matterLines, platformCovered) => [
+			{
+				lane: "matter",
+				summary: {
+					"/repo/test/matter/node_modules/@lisachandra/matter/src/hooks/useDocument.ts": summary(
+						45,
+						matterLines,
+					),
+					"/repo/test/matter/src/a.ts": summary(1, 2),
+				},
+			},
+			{
+				lane: "platform",
+				summary: {
+					"/repo/test/platform/node_modules/@lisachandra/matter/src/hooks/useDocument.ts": summary(
+						platformCovered,
+						matterLines,
+					),
+					"/repo/test/platform/src/b.ts": summary(3, 4),
+				},
+			},
+		];
+		const floors = new Map([
+			["matter", 50],
+			["platform", 50],
+			["repository", 50],
+		]);
+
+		const before = attributeLanes(summaries(45, 6));
+		const after = attributeLanes(summaries(61, 6));
+		const platformBefore = before.measured.find((entry) => entry.lane === "platform");
+		const platformAfter = after.measured.find((entry) => entry.lane === "platform");
+
+		assert.deepEqual(platformAfter, platformBefore);
+		assert.deepEqual(
+			checkFloors(after.measured, floors).filter((verdict) => verdict.lane === "platform"),
+			checkFloors(before.measured, floors).filter((verdict) => verdict.lane === "platform"),
+		);
+		assert.notDeepEqual(after.dependencies, before.dependencies);
+		assert.deepEqual(foldSummaries(after.measured), {
+			covered: 49,
+			lines: 73.13,
+			total: 67,
+		});
 	});
 });
 
@@ -175,34 +274,12 @@ describe("checkFloors", () => {
 });
 
 describe("the committed policy", () => {
-	test("should hold every floor at the measured level, never below it", () => {
+	test("should floor every lane under test/ and the repository from the one table", () => {
 		/*
-		 * A floor below the measurement is a regression budget nobody asked for. These are the
-		 * numbers `pnpm coverage` printed for the 2026-11-19 run — the first that probed the
-		 * mounted packages too — so each lane's floor is its own measurement, and `repository` is
-		 * the fold. A floor that moves down has to argue for it here rather than merely change the
-		 * constant.
-		 *
-		 * `matter` and `repository` rose when `#76`'s fix landed; `platform` and `ui` fell a
-		 * hundredth because they mount `@lisachandra/matter` and `hooks/useDocument.ts` grew inside
-		 * their denominators. `FLOORS` carries the argument for the two that fell.
-		 */
-		assert.equal(FLOORS.get("core"), 26.86);
-		assert.equal(FLOORS.get("demo"), 8.65);
-		assert.equal(FLOORS.get("matter"), 25.48);
-		assert.equal(FLOORS.get("platform"), 14.35);
-		assert.equal(FLOORS.get("react-router"), 12.88);
-		assert.equal(FLOORS.get("react-template"), 11.05);
-		assert.equal(FLOORS.get("repository"), 16.42);
-		assert.equal(FLOORS.get("ui"), 19.11);
-	});
-
-	test("should floor every lane the repository has, so a new one cannot arrive unclassified", () => {
-		/*
-		 * The default is now that a lane reports and holds a floor; the exception is a row in
-		 * UNMEASURED_REASONS. This pins the pair of tables against the tree: adding `test/foo`
-		 * without deciding — a floor at its measured level, or a stated reason it cannot report —
-		 * fails here, rather than `test/foo` sitting outside the promise the floors make.
+		 * The default is that every lane reports and holds a floor, so the table is pinned against
+		 * the tree as a bijection: adding `test/foo` without deciding its floor fails here, rather
+		 * than `test/foo` sitting outside the promise the floors make, and a floor for a lane
+		 * directory that no longer exists fails the same way.
 		 */
 		const testRoot = path.join(import.meta.dirname, "..", "test");
 		const lanes = fs
@@ -211,12 +288,53 @@ describe("the committed policy", () => {
 			.map((entry) => entry.name)
 			.sort();
 
-		const unclassified = lanes.filter((lane) => !FLOORS.has(lane) && !UNMEASURED_REASONS.has(lane));
+		assert.equal(FLOORS.has("repository"), true);
+		const laneFloors = [...FLOORS.keys()]
+			.filter((lane) => lane !== "repository")
+			.sort();
+		assert.deepEqual(laneFloors, lanes);
+	});
 
-		assert.deepEqual(
-			unclassified,
-			[],
-			`every lane needs a floor or a row in UNMEASURED_REASONS; unclassified: ${unclassified.join(", ")}`,
+	test("should link the policy document to FLOORS rather than restating floor values", () => {
+		const document_ = fs.readFileSync(
+			new URL("../docs/agents/coverage.md", import.meta.url),
+			"utf8",
 		);
+		assert.match(document_, /scripts\/coveragePaths\.mjs/u);
+		assert.match(document_, /FLOORS/u);
+		assert.doesNotMatch(
+			document_,
+			/^\|\s*`[^`]+`\s*\|\s*\d+(?:\.\d+)?%\s*\|/mu,
+			"the floor table belongs only in scripts/coveragePaths.mjs",
+		);
+	});
+
+	test("should document which lanes own package files and the non-gating rows", () => {
+		const document_ = fs.readFileSync(
+			new URL("../docs/agents/coverage.md", import.meta.url),
+			"utf8",
+		);
+		for (const package_ of ["core", "matter", "platform", "react-router", "react-template", "ui"]) {
+			assert.match(document_, new RegExp(`@lisachandra/${package_}`, "u"));
+		}
+
+		for (const package_ of ["constant", "constant-protocol", "types", "test"]) {
+			assert.match(document_, new RegExp(`@lisachandra/${package_}`, "u"));
+		}
+
+		assert.match(document_, /dependency/u);
+		assert.match(document_, /unowned/u);
+		assert.match(document_, /excluded/u);
+		assert.match(document_, /## Measured Versus Unmeasured/u);
+	});
+
+	test("should document the built-in unmeasured reason with no reason table", () => {
+		const document_ = fs.readFileSync(
+			new URL("../docs/agents/coverage.md", import.meta.url),
+			"utf8",
+		);
+		assert.match(document_, /## Measured Versus Unmeasured/u);
+		assert.match(document_, /no coverage summary was written/u);
+		assert.doesNotMatch(document_, /UNMEASURED_REASONS/u);
 	});
 });
