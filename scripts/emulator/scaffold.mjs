@@ -7,7 +7,7 @@
  * `Workspace.Caches.Sound`) never reaches the stage — and a module that indexes
  * it at require time dies with `<Name> is not a valid member of ...`.
  * `scaffoldContainers.luau` serialises those folders to `<Service>.rbxm`
- * bundles that ree loads through `--snapshot-directory` before the mounts, so the
+ * bundles that r-engine loads through `--snapshot-directory` before the mounts, so the
  * containers exist offline with no Studio place required.
  *
  * Each test project gets its own `build/ui-templates` because the jest run is

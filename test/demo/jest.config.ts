@@ -6,11 +6,11 @@ export default defineConfig({
 	test: {
 		/*
 		 * No `client` project: its only spec (`app.spec.tsx`) is listed in `jest.shared.ts`'s
-		 * `reeParityPaths`, because rendering `<App />` needs a Matter world and a full DataModel
-		 * that ree does not provide. A project whose every spec is a parity exclusion runs zero
+		 * `emulatorParityPaths`, because rendering `<App />` needs a Matter world and a full DataModel
+		 * that r-engine does not provide. A project whose every spec is a parity exclusion runs zero
 		 * tests, and the runner exits 1 on "No test files found" — failing the lane for a correct
 		 * exclusion. Re-add the project when a client-side spec can run offline; `apps.spec` stays
-		 * registered in `reeParityPaths` until then.
+		 * registered in `emulatorParityPaths` until then.
 		 */
 		projects: [
 			{

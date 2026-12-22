@@ -52,8 +52,8 @@ catalogs:
       specifier: 6.0.0-beta.11
       version: 6.0.0-beta.11
     '@isentinel/jest-roblox':
-      specifier: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.2/isentinel-jest-roblox-0.4.13-fork.2.tgz
-      version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.2/isentinel-jest-roblox-0.4.13-fork.2.tgz
+      specifier: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.3/isentinel-jest-roblox-0.4.13-fork.3.tgz
+      version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.3/isentinel-jest-roblox-0.4.13-fork.3.tgz
     '@isentinel/tsconfig':
       specifier: 1.2.0
       version: 1.2.0
@@ -229,6 +229,7 @@ overrides:
 pnpmfileChecksum: sha256-15yQafiOk/n/FnyMLJdjllwGXgNxN7Ro+mGuxVKxhic=
 
 patchedDependencies:
+  '@isentinel/jest-roblox@0.4.13-fork.3': 3ecd3049a34c3a3ea4092e50c29e5045eaa6a4a9e3d374609a4430a9fb43cb9c
   '@lisachandra/constant@0.3.0': a15859875f06a8bbfeeacc9394dcbf77c628e1998c48c175259eabb6bf36e1b5
   '@rbxts-js/expect@3.16.0-ts.1': 0b057609d0c4eabd5a55bc3b84d4ad03d8ad99b10764d0843d17a0f470c90ff3
   '@rbxts-js/jest-mock@3.16.0-ts.1': 29ab8511121e7a1c1e57c1f21e5a30f921bdfa31a96e4a7fb2c6c7157c74404e
@@ -270,7 +271,7 @@ importers:
         version: 6.0.0-beta.11(0b993c4fb3a61dae47c47b3c3cec5822)
       '@isentinel/jest-roblox':
         specifier: 'catalog:'
-        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.2/isentinel-jest-roblox-0.4.13-fork.2.tgz(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
+        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.3/isentinel-jest-roblox-0.4.13-fork.3.tgz(patch_hash=3ecd3049a34c3a3ea4092e50c29e5045eaa6a4a9e3d374609a4430a9fb43cb9c)(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
       '@isentinel/tsconfig':
         specifier: 'catalog:'
         version: 1.2.0(typescript@6.0.3)
@@ -726,7 +727,7 @@ importers:
     devDependencies:
       '@isentinel/jest-roblox':
         specifier: 'catalog:'
-        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.2/isentinel-jest-roblox-0.4.13-fork.2.tgz(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
+        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.3/isentinel-jest-roblox-0.4.13-fork.3.tgz(patch_hash=3ecd3049a34c3a3ea4092e50c29e5045eaa6a4a9e3d374609a4430a9fb43cb9c)(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
       '@isentinel/tsconfig':
         specifier: 'catalog:'
         version: 1.2.0(typescript@6.0.3)
@@ -907,7 +908,7 @@ importers:
     devDependencies:
       '@isentinel/jest-roblox':
         specifier: 'catalog:'
-        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.2/isentinel-jest-roblox-0.4.13-fork.2.tgz(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
+        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.3/isentinel-jest-roblox-0.4.13-fork.3.tgz(patch_hash=3ecd3049a34c3a3ea4092e50c29e5045eaa6a4a9e3d374609a4430a9fb43cb9c)(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
       '@isentinel/tsconfig':
         specifier: 'catalog:'
         version: 1.2.0(typescript@6.0.3)
@@ -934,7 +935,7 @@ importers:
     devDependencies:
       '@isentinel/jest-roblox':
         specifier: 'catalog:'
-        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.2/isentinel-jest-roblox-0.4.13-fork.2.tgz(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
+        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.3/isentinel-jest-roblox-0.4.13-fork.3.tgz(patch_hash=3ecd3049a34c3a3ea4092e50c29e5045eaa6a4a9e3d374609a4430a9fb43cb9c)(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
       '@isentinel/tsconfig':
         specifier: 'catalog:'
         version: 1.2.0(typescript@6.0.3)
@@ -988,7 +989,7 @@ importers:
     devDependencies:
       '@isentinel/jest-roblox':
         specifier: 'catalog:'
-        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.2/isentinel-jest-roblox-0.4.13-fork.2.tgz(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
+        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.3/isentinel-jest-roblox-0.4.13-fork.3.tgz(patch_hash=3ecd3049a34c3a3ea4092e50c29e5045eaa6a4a9e3d374609a4430a9fb43cb9c)(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
       '@isentinel/tsconfig':
         specifier: 'catalog:'
         version: 1.2.0(typescript@6.0.3)
@@ -1042,7 +1043,7 @@ importers:
     devDependencies:
       '@isentinel/jest-roblox':
         specifier: 'catalog:'
-        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.2/isentinel-jest-roblox-0.4.13-fork.2.tgz(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
+        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.3/isentinel-jest-roblox-0.4.13-fork.3.tgz(patch_hash=3ecd3049a34c3a3ea4092e50c29e5045eaa6a4a9e3d374609a4430a9fb43cb9c)(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
       '@isentinel/tsconfig':
         specifier: 'catalog:'
         version: 1.2.0(typescript@6.0.3)
@@ -1087,7 +1088,7 @@ importers:
     devDependencies:
       '@isentinel/jest-roblox':
         specifier: 'catalog:'
-        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.2/isentinel-jest-roblox-0.4.13-fork.2.tgz(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
+        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.3/isentinel-jest-roblox-0.4.13-fork.3.tgz(patch_hash=3ecd3049a34c3a3ea4092e50c29e5045eaa6a4a9e3d374609a4430a9fb43cb9c)(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
       '@isentinel/tsconfig':
         specifier: 'catalog:'
         version: 1.2.0(typescript@6.0.3)
@@ -1132,7 +1133,7 @@ importers:
     devDependencies:
       '@isentinel/jest-roblox':
         specifier: 'catalog:'
-        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.2/isentinel-jest-roblox-0.4.13-fork.2.tgz(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
+        version: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.3/isentinel-jest-roblox-0.4.13-fork.3.tgz(patch_hash=3ecd3049a34c3a3ea4092e50c29e5045eaa6a4a9e3d374609a4430a9fb43cb9c)(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)
       '@isentinel/tsconfig':
         specifier: 'catalog:'
         version: 1.2.0(typescript@6.0.3)
@@ -2055,9 +2056,9 @@ packages:
       oxlint-tsgolint:
         optional: true
 
-  '@isentinel/jest-roblox@https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.2/isentinel-jest-roblox-0.4.13-fork.2.tgz':
-    resolution: {integrity: sha512-fK4ZRPvkFkBBt62G4GpDz0srp95LgFj/mOHGuMUbNnkkKvlPMb0crEG11GCXkaSFzmDJv48AXm/VGj0Yi6begg==, tarball: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.2/isentinel-jest-roblox-0.4.13-fork.2.tgz}
-    version: 0.4.13-fork.2
+  '@isentinel/jest-roblox@https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.3/isentinel-jest-roblox-0.4.13-fork.3.tgz':
+    resolution: {integrity: sha512-La276PYMc7QUw5QMX8ncBvz+89Ky5P6cAskVJA1fMu2p+HU6hJ+lCp/3q8XysJhTUBEqrb4LeQEYpYEYtPKgZw==, tarball: https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.3/isentinel-jest-roblox-0.4.13-fork.3.tgz}
+    version: 0.4.13-fork.3
     engines: {node: '>=24.12.0'}
     hasBin: true
     peerDependencies:
@@ -7177,7 +7178,7 @@ snapshots:
       - typescript
       - vite-plus
 
-  '@isentinel/jest-roblox@https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.2/isentinel-jest-roblox-0.4.13-fork.2.tgz(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)':
+  '@isentinel/jest-roblox@https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.13-fork.3/isentinel-jest-roblox-0.4.13-fork.3.tgz(patch_hash=3ecd3049a34c3a3ea4092e50c29e5045eaa6a4a9e3d374609a4430a9fb43cb9c)(@typescript/native-preview@7.0.0-dev.20260707.2)(dotenv@8.6.0)(jiti@2.6.1)(magicast@0.5.5)(typescript@6.0.3)':
     dependencies:
       '@bedrock-rbx/ocale': 0.3.4
       '@jridgewell/trace-mapping': 0.3.31

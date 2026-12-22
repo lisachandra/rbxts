@@ -1,0 +1,27 @@
+diff --git a/dist/run-BnuPy9UK.mjs b/dist/run-BnuPy9UK.mjs
+--- a/dist/run-BnuPy9UK.mjs
++++ b/dist/run-BnuPy9UK.mjs
+@@ -22634,6 +22634,7 @@
+ 	-- loadmodule polyfill: ree has no debug.loadmodule and stubs loadstring.
+ 	-- Compile via StandIn+require on a throwaway ModuleScript; Studio's
+ 	-- debug.loadmodule binds env.script, which the runner relies on.
++	if debug.loadmodule == nil then
+ 	debug.loadmodule = function(m)
+ 		local holder = Instance.new("ModuleScript")
+ 		holder.Name = m.Name
+@@ -22663,6 +22664,7 @@
+ 		}, { __index = env }))
+ 		return fn, nil, nil
+ 	end
++	end
+ 
+ 	local runnerPath = Context.runnerPath
+ 	local Jest = require(resolveInstance(runnerPath))
+@@ -23277,6 +23279,7 @@
+ 			String(emulatorConfig?.seconds ?? DEFAULT_SECONDS),
+ 			"--run-context",
+ 			deriveRunContext(roots),
++			"--load-module",
+ 			"--context",
+ 			JSON.stringify(context)
+ 		];

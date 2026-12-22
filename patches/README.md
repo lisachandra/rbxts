@@ -15,6 +15,24 @@ pnpm applies them with `git apply`, so the rationale lives here rather than insi
 - Every patch gets an entry below: what it changes, why it is not upstreamed yet, and the invariant
   the repo depends on. Removing a patch means first proving nothing relies on it.
 
+## `@isentinel__jest-roblox.patch`
+
+Upstream: `@isentinel/jest-roblox` (catalog URL pins `0.4.13-fork.3`; exact-version
+`patchedDependencies` key).
+
+1. Guards the runner's `debug.loadmodule` polyfill behind `debug.loadmodule == nil`, because
+   `r-engine` 0.33 provides a native `debug.loadmodule` (set-only) and overwriting it breaks the
+   runner.
+2. Passes `--load-module` to the `r-engine` invocation so module loading goes through the emulator's
+   native support.
+
+**Invariant:** The emulator lane launches `r-engine` with `--load-module` and does not clobber the
+native `debug.loadmodule`; without the patch the suite either loses the module-load path or fails
+inside the engine. The exact-version key stops matching on a runner bump, so update this entry and
+re-validate the patch when upgrading `@isentinel/jest-roblox`.
+**Re-validate when:** bumping `@isentinel/jest-roblox` or `r-engine`, or changing the emulator
+runner's module loading or invocation flags.
+
 ## `@lisachandra__constant@0.3.0.patch`
 
 Upstream: `@lisachandra/constant` (catalog `0.3.0`; `patchedDependencies` key is exact-version

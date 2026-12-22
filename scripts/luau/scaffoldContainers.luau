@@ -1,5 +1,5 @@
--- Scaffold the container folders a Rojo project declares as `<Service>.rbxm` bundles for ree's and
--- rur's `--snapshot-dir`.
+-- Scaffold the container folders a Rojo project declares as `<Service>.rbxm` bundles for
+-- r-engine's and r-interface's `--snapshot-dir`.
 --
 -- The emulator/UI lanes stage only `$path` mounts, so containers declared as pure `$className`
 -- folders (`ReplicatedStorage.Models.Items`, `SoundService.Sounds`, …) never exist in the stage and
