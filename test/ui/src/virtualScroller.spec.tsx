@@ -68,7 +68,7 @@ describe("virtualScroller", () => {
 			unmount();
 		});
 
-		it("should include persistent items and avoid duplicates", () => {
+		it("should include persistent items, avoid duplicates, and not mutate the prop", () => {
 			expect.assertions(3);
 
 			const rendered = new Array<number | string>();
@@ -89,7 +89,7 @@ describe("virtualScroller", () => {
 			// The window contains 1 and 2, so persistent 1 is skipped as a duplicate.
 			expect(rendered).toEqual([1, 5, 2]);
 			expect(rendered).toContain(5);
-			expect(persistent.size()).toBe(3);
+			expect(persistent).toEqual([1, 5]);
 
 			unmount();
 		});

@@ -31,7 +31,10 @@ interface Props extends React.PropsWithChildren {
 	/** Native properties to apply to the scrolling frame. */
 	native?: InstanceAttributes<ScrollingFrame>;
 
-	/** An array of item indices to always render, regardless of their position in the viewport. */
+	/**
+	 * An array of item indices to always render, regardless of their position in the viewport. The
+	 * array is not mutated.
+	 */
 	persistentItems?: Array<number>;
 
 	/**
@@ -113,7 +116,8 @@ export function VirtualScroller({
 		maxIndex = math.clamp(maxIndex + 1, 1, itemCount);
 	}
 
-	const indexes: Array<number> = persistentItems ?? [];
+	// Copy the prop so scrolling never mutates the caller's array.
+	const indexes: Array<number> = [...(persistentItems ?? [])];
 
 	for (const index of $range(minIndex, maxIndex)) {
 		if (indexes.includes(index)) {
