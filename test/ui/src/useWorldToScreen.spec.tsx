@@ -243,5 +243,52 @@ describe("useWorldToScreen", () => {
 
 			unmount();
 		});
+
+		it("should recompute the projection when the size binding changes", () => {
+			expect.assertions(7);
+
+			const [position] = createBinding(aheadOf(10));
+			const [size, setSize] = createBinding(new Vector2(100, 100));
+			let resultBinding: undefined | ReturnType<typeof useWorldToScreen>;
+
+			function TestComponent() {
+				resultBinding = useWorldToScreen(position, size);
+				return <></>;
+			}
+
+			const { unmount } = render(
+				<AppContext.Provider value={contextValue}>
+					<TestComponent />
+				</AppContext.Provider>,
+			);
+
+			const initial = resultBinding!.getValue();
+
+			expect(initial.onScreen).toBe(true);
+
+			// Only the size binding updates: no component rerender and no worldPosition change.
+			setSize(new Vector2(200, 200));
+
+			const updated = resultBinding!.getValue();
+
+			expect(math.abs(updated.size.X.Offset - initial.size.X.Offset * 2)).toBeLessThanOrEqual(
+				4,
+			);
+			expect(math.abs(updated.size.Y.Offset - initial.size.Y.Offset * 2)).toBeLessThanOrEqual(
+				4,
+			);
+			expect(updated.position.X.Offset).toBeLessThan(initial.position.X.Offset);
+			expect(updated.position.Y.Offset).toBeLessThan(initial.position.Y.Offset);
+
+			const initialCenterX = initial.position.X.Offset + initial.size.X.Offset / 2;
+			const initialCenterY = initial.position.Y.Offset + initial.size.Y.Offset / 2;
+			const updatedCenterX = updated.position.X.Offset + updated.size.X.Offset / 2;
+			const updatedCenterY = updated.position.Y.Offset + updated.size.Y.Offset / 2;
+
+			expect(math.abs(updatedCenterX - initialCenterX)).toBeLessThanOrEqual(2);
+			expect(math.abs(updatedCenterY - initialCenterY)).toBeLessThanOrEqual(2);
+
+			unmount();
+		});
 	});
 });

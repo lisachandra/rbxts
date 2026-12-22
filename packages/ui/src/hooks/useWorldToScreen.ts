@@ -55,20 +55,17 @@ export function useWorldToScreen(
 		size: new UDim2(),
 	});
 
-	useBindingListener(
-		worldPosition,
-		useCallback(
-			(position: Vector3) => {
-				const result = projectWorldToScreen(position, size.getValue(), px);
-				if (result) {
-					setData(result);
-				} else {
-					setData({ onScreen: false, position: new UDim2(), size: new UDim2() });
-				}
-			},
-			[px],
-		),
-	);
+	const update = useCallback(() => {
+		const result = projectWorldToScreen(worldPosition.getValue(), size.getValue(), px);
+		if (result) {
+			setData(result);
+		} else {
+			setData({ onScreen: false, position: new UDim2(), size: new UDim2() });
+		}
+	}, [worldPosition, size, px]);
+
+	useBindingListener(worldPosition, update);
+	useBindingListener(size, update);
 
 	return data;
 }
