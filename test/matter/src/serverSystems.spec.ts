@@ -251,6 +251,39 @@ describe("server systems", () => {
 		fixture.cleanup();
 	});
 
+	it("should detach matching guid tools from the player's backpack, character, and player", () => {
+		expect.assertions(4);
+
+		const fixture = createPlayerToolFixture();
+		const { entity, harness, rig } = fixture;
+		const hotbar = harness.world.get(entity, Components.Hotbar)!;
+		const createdTool = hotbar.items[0]!.tool!;
+
+		hotbar.items[0]!.tool = undefined;
+
+		const characterTool = createFakeTool("guid-1");
+		characterTool.Parent = rig.character;
+		rig.characterChildren.push(characterTool);
+
+		const playerTool = createFakeTool("guid-1");
+		playerTool.Parent = rig.player;
+		rig.playerChildren.push(playerTool);
+
+		harness.world.insert(
+			entity,
+			Components.Hotbar({ equipped: "", items: [], order: [] }),
+		);
+		harness.world.commitCommands();
+		harness.fire();
+
+		expect(harness.errors.size()).toBe(0);
+		expect(createdTool.Parent).toBeUndefined();
+		expect(characterTool.Parent).toBeUndefined();
+		expect(playerTool.Parent).toBeUndefined();
+
+		fixture.cleanup();
+	});
+
 	it("should initialize hotbar equipment and react to tool child events", async () => {
 		expect.assertions(7);
 

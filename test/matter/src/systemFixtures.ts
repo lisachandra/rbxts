@@ -121,6 +121,7 @@ export interface FakeRig {
 	readonly backpackChildren: Array<defined>;
 	readonly character: Character;
 	readonly characterAdded: FakeEventPair;
+	readonly characterChildren: Array<defined>;
 	readonly childAdded: FakeEventPair;
 	readonly childRemoved: FakeEventPair;
 	readonly humanoid: Humanoid;
@@ -153,6 +154,7 @@ export function createFakeRig(options: FakeRigOptions = {}): FakeRig {
 	const childAdded = createFakeEvent();
 	const childRemoved = createFakeEvent();
 	const kicks = new Array<string>();
+	const characterChildren = new Array<defined>();
 	const playerChildren = new Array<defined>();
 	const backpackChildren = new Array<defined>();
 
@@ -191,7 +193,7 @@ export function createFakeRig(options: FakeRigOptions = {}): FakeRig {
 			state.humanoidEnabled && className === "Humanoid" ? humanoid : undefined,
 		FindFirstChildWhichIsA: (_self: unknown, className: string) =>
 			className === "Tool" ? state.characterTool : undefined,
-		GetChildren: () => [],
+		GetChildren: () => characterChildren,
 		GetDescendants: () => [rootPart],
 		GetPivot: () => new CFrame(),
 		IsA: (_self: unknown, _className: string) => false,
@@ -244,6 +246,7 @@ export function createFakeRig(options: FakeRigOptions = {}): FakeRig {
 		backpackChildren,
 		character,
 		characterAdded,
+		characterChildren,
 		childAdded,
 		childRemoved,
 		humanoid,

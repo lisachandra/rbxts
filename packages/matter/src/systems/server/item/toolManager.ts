@@ -14,10 +14,68 @@ import { Components, type Item } from "../../../components";
 import { getItemTool } from "../../../utils/item/lookup";
 import { meta as itemManager } from "./itemManager";
 
-function detachRemovedTools(itemsToRemove: Array<Item>): void {
+function getToolContainers(
+	hotbar: Instance,
+	profile: N<Components["Profile"]>,
+): Array<Instance> {
+	const containers = [hotbar];
+
+	if (profile !== undefined) {
+		const { player } = profile;
+
+		if (player.Backpack !== undefined && !containers.includes(player.Backpack)) {
+			containers.push(player.Backpack);
+		}
+
+		if (player.Character !== undefined) {
+			containers.push(player.Character);
+		}
+
+		containers.push(player);
+	}
+
+	return containers;
+}
+
+function findMatchingTools(item: Item, containers: Array<Instance>): Array<Tool> {
+	const tools = new Array<Tool>();
+	const add = (tool: Tool) => {
+		if (!tools.includes(tool)) {
+			tools.push(tool);
+		}
+	};
+
+	if (item.tool !== undefined) {
+		add(item.tool);
+	}
+
+	for (const container of containers) {
+		for (const child of container.GetChildren()) {
+			if (child.IsA("Tool") && child.GetAttribute<string>("guid") === item.guid) {
+				add(child as Tool);
+			}
+		}
+	}
+
+	return tools;
+}
+
+function handleToolRemoval(
+	itemsToRemove: Array<Item>,
+	hotbar: Instance,
+	profile: N<Components["Profile"]>,
+): void {
+	if (itemsToRemove.size() === 0) {
+		return;
+	}
+
+	const containers = getToolContainers(hotbar, profile);
+
 	for (const item of itemsToRemove) {
-		if (item.tool !== undefined && item.tool.Parent !== undefined) {
-			item.tool.Parent = undefined;
+		for (const tool of findMatchingTools(item, containers)) {
+			if (tool.Parent !== undefined) {
+				tool.Parent = undefined;
+			}
 		}
 
 		item.tool = undefined;
@@ -63,7 +121,7 @@ function system(world: World): void {
 			? profile.player.Backpack!
 			: (store.hotbar.FindFirstChild(`${entityId}`) ?? new Instance("Folder"));
 
-		detachRemovedTools(itemsToRemove);
+		handleToolRemoval(itemsToRemove, hotbar, profile);
 		handleToolCreation(itemsToAdd, hotbar);
 	}
 }
