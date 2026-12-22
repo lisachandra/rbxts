@@ -109,7 +109,12 @@ function equipTool(humanoid: Humanoid, hotbar: Components["Hotbar"]): void {
 	}
 }
 
-function syncEquippedTool(world: World, hotbar: Components["Hotbar"], humanoid?: Humanoid): void {
+function syncEquippedTool(
+	world: World,
+	hotbar: Components["Hotbar"],
+	itemPointers: ClientState["itemPointers"],
+	humanoid?: Humanoid,
+): void {
 	if (!humanoid) {
 		return;
 	}
@@ -125,7 +130,7 @@ function syncEquippedTool(world: World, hotbar: Components["Hotbar"], humanoid?:
 		return;
 	}
 
-	const equippedTool = getItemFromGUID(world, hotbar.equipped)?.tool;
+	const equippedTool = getItemFromGUID(world, hotbar.equipped, itemPointers)?.tool;
 	const toolGrip = character.Torso.FindFirstChild<Motor6D>("ToolGrip");
 
 	if (equippedTool && !toolInHumanoid) {
@@ -157,7 +162,7 @@ function system(world: World, crate: Crate<ClientState>): void {
 	const hotbar = world.get(clientEntityId, Components.Hotbar)!;
 	const humanoid = getHumanoid(Players.LocalPlayer);
 
-	syncEquippedTool(world, hotbar, humanoid);
+	syncEquippedTool(world, hotbar, crate.getState("itemPointers"), humanoid);
 
 	const adapter = getHotbarInputAdapter();
 	if (adapter) {

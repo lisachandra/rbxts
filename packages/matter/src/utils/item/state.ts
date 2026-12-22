@@ -1,4 +1,3 @@
-import { store } from "@lisachandra/core/store";
 import Log from "@rbxts/log";
 import type { AnyEntity, World } from "@rbxts/matter";
 import { HttpService, Workspace } from "@rbxts/services";
@@ -9,7 +8,9 @@ import { Components } from "../../components";
 import type { ValidItemPath } from "../../items/definitions";
 import type { ItemContainer, ItemHierarchyIds } from "../../items/types";
 import { itemEntityId, parseItemPointer } from "../itemPointer";
+import { storedItemPointers } from "./legacyPointers";
 import { getItemModel, isSameId } from "./lookup";
+import type { ItemPointers } from "./pointers";
 
 /**
  * Adds an item to either the hotbar or inventory. If an item with the same ID exists, it increments
@@ -67,16 +68,21 @@ export function addItem<P extends ValidItemPath>(
  * @template P
  * @param world - The Matter world instance.
  * @param guid - The GUID of the item.
+ * @param itemPointers - The owning GUID-to-pointer map; omitted only by legacy callers.
  * @returns The matching item, or undefined if not found.
  */
-export function getItemFromGUID<P extends ValidItemPath>(world: World, guid: string): N<Item<P>> {
-	const itemPointers = store.shared.getState("itemPointers");
+export function getItemFromGUID<P extends ValidItemPath>(
+	world: World,
+	guid: string,
+	itemPointers?: ItemPointers,
+): N<Item<P>> {
+	const pointers = itemPointers ?? storedItemPointers();
 
-	if (itemPointers[guid] === undefined) {
+	if (pointers[guid] === undefined) {
 		return;
 	}
 
-	const pointer = parseItemPointer(itemPointers[guid]);
+	const pointer = parseItemPointer(pointers[guid]);
 	if (pointer === undefined || !world.contains(pointer.entityId)) {
 		return;
 	}
@@ -157,12 +163,14 @@ export function getItemWithIdFromGUID<P extends ValidItemPath, U extends N<boole
  * @param entityId - The ID of the entity in the world.
  * @param guid - The GUID of the item to move.
  * @param destination - The destination container ("Hotbar" or "Inventory").
+ * @param itemPointers - The owning GUID-to-pointer map; omitted only by legacy callers.
  */
 export function moveItem(
 	world: World,
 	entityId: AnyEntity,
 	guid: string,
 	destination: "Hotbar" | "Inventory",
+	itemPointers?: ItemPointers,
 ): void {
 	/*
 	 * No array cast: `World.get` answers a `LuaTuple`, and casting it to a tuple type makes roblox-ts
@@ -171,9 +179,9 @@ export function moveItem(
 	 */
 	const [inventory, hotbar] = world.get(entityId, Components.Inventory, Components.Hotbar);
 
-	const item = getItemFromGUID(world, guid)!;
-	const itemPointers = store.shared.getState("itemPointers");
-	const entityIdForGuid = itemEntityId(itemPointers[guid]);
+	const pointers = itemPointers ?? storedItemPointers();
+	const item = getItemFromGUID(world, guid, pointers)!;
+	const entityIdForGuid = itemEntityId(pointers[guid]);
 	if (entityIdForGuid === undefined) {
 		return;
 	}
@@ -227,11 +235,17 @@ export function moveItem(
  * @param world - The Matter world instance.
  * @param guid - The GUID of the item to remove.
  * @param amount - The amount to remove (defaults to the item's full amount).
+ * @param itemPointers - The owning GUID-to-pointer map; omitted only by legacy callers.
  * @returns The removed item object, or undefined if not found.
  */
-export function removeItem(world: World, guid: string, amount?: number): N<Item> {
-	const itemPointers = store.shared.getState("itemPointers");
-	const pointer = parseItemPointer(itemPointers[guid]);
+export function removeItem(
+	world: World,
+	guid: string,
+	amount?: number,
+	itemPointers?: ItemPointers,
+): N<Item> {
+	const pointers = itemPointers ?? storedItemPointers();
+	const pointer = parseItemPointer(pointers[guid]);
 	if (pointer === undefined) {
 		return undefined;
 	}

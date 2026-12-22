@@ -11,14 +11,13 @@ import type { Crate } from "@rbxts/crate";
 import Log from "@rbxts/log";
 import type { Component, DebugWidgets, SystemStruct, World } from "@rbxts/matter";
 import { Players } from "@rbxts/services";
-import { equals } from "@rbxts/sift/Array";
-import { count, equals as dictionaryEquals, fromArrays, removeKeys } from "@rbxts/sift/Dictionary";
+import { count, equals as dictionaryEquals, removeKeys } from "@rbxts/sift/Dictionary";
 
-import type { ChangeRecord, Item } from "../../../components";
-import { Components, isComponent } from "../../../components";
+import type { Item } from "../../../components";
+import { Components } from "../../../components";
 import { useMessage, useThrottle } from "../../../hooks";
 import { Message, messaging } from "../../../network";
-import { encodeItemPointer } from "../../../utils/itemPointer";
+import { foldItemPointers } from "../../../utils/item/pointers";
 import { meta as replicationManager } from "../network/replicationManager";
 
 /** Interval (seconds) between periodic item resyncs with the server. */
@@ -54,78 +53,6 @@ function resyncItems(crate: Crate<ClientState>): void {
 	for (const [guid] of iterate(itemGUIDMap)) {
 		messaging.server.emit(Message.ResyncItem, guid);
 	}
-}
-
-/**
- * Calculates the changes in item lists between old and new component states. Determines which items
- * need to be added or removed from the client's view.
- *
- * @param record - The change record containing the old and new component state.
- * @param newItemPointers - A dictionary mapping item GUIDs to their corresponding UI element
- *   pointers.
- * @param pointer - The UI element pointer associated with the current component.
- * @returns An object containing two arrays: `itemsToAdd` and `itemsToRemove`.
- */
-function getItemChanges(
-	record: ChangeRecord<Components["Items"] | Components["Hotbar"] | Components["Inventory"]>,
-	newItemPointers: Record<string, string>,
-	pointer: string,
-): { itemsToAdd: Array<string>; itemsToRemove: Array<string> } {
-	const itemsToRemove = isComponent(record.old, "Items")
-		? []
-		: (record.old?.items
-				.filter(
-					(oldItem) =>
-						!record.new!.items.some((newItem) => oldItem.guid === newItem.guid),
-				)
-				.map((item) => item.guid) ?? []);
-
-	const itemsToAdd = record
-		.new!.items.filter((item) => {
-			return (
-				newItemPointers[item.guid] === undefined || newItemPointers[item.guid] !== pointer
-			);
-		})
-		.filter((item) => !itemsToRemove.includes(item.guid))
-		.map((item) => item.guid);
-
-	return { itemsToAdd, itemsToRemove };
-}
-
-/**
- * Updates the `itemPointers` dictionary for a given component (Hotbar, Inventory, or Items).
- * Iterates through changed components, identifies added items, and updates their pointers in the
- * `itemPointers` dictionary.
- *
- * @param world - The Matter world instance.
- * @param name - The name of the component ("Hotbar", "Inventory", or "Items").
- * @param newItemPointers - The current `itemPointers` dictionary.
- * @returns The updated `itemPointers` dictionary.
- */
-function updateItemPointersForComponent(
-	world: World,
-	name: "Items" | "Hotbar" | "Inventory",
-	newItemPointers: Record<string, string>,
-): Record<string, string> {
-	let updatedPointers = newItemPointers;
-	for (const [entityId, record] of world.queryChanged(Components[name])) {
-		if (
-			(record.old || !record.new) &&
-			(!record.new || !record.old || equals(record.new.items, record.old.items))
-		) {
-			continue;
-		}
-
-		const pointer = encodeItemPointer(entityId, name);
-		const { itemsToAdd } = getItemChanges(record, updatedPointers, pointer);
-
-		updatedPointers = {
-			...updatedPointers,
-			...fromArrays(itemsToAdd, table.create(itemsToAdd.size(), pointer)),
-		};
-	}
-
-	return updatedPointers;
 }
 
 /**
@@ -186,7 +113,10 @@ function updateItemPointers(world: World, crate: Crate<ClientState>): void {
 	});
 
 	for (const name of ["Inventory", "Hotbar", "Items"] as const) {
-		newItemPointers = updateItemPointersForComponent(world, name, newItemPointers);
+		for (const [entityId, record] of world.queryChanged(Components[name])) {
+			newItemPointers = foldItemPointers(newItemPointers, entityId, name, record, true);
+		}
+
 		updateToolReferences(world, state, name);
 	}
 
