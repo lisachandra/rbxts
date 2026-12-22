@@ -141,6 +141,10 @@ export function getItemWithIdFromGUID<P extends ValidItemPath, U extends N<boole
  * component. A ground pickup removes only the requested item and keeps sibling ground items alive;
  * picking up the last ground item marks the source moved and despawns it after the delay.
  *
+ * @remarks
+ *   An unresolved pointer (missing, stale, wrong container, or absent GUID) makes this a no-op. A
+ *   pointer owned by another entity's Hotbar or Inventory is also left untouched; only same-entity
+ *   container transfers and ground pickups are supported.
  * @param world - The Matter world instance.
  * @param entityId - The ID of the entity in the world.
  * @param guid - The GUID of the item to move.

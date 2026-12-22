@@ -418,7 +418,7 @@ describe("item lifecycle", () => {
 
 	describe("getItemFromGUID", () => {
 		it("should answer undefined for a missing-container, despawned, and absent-GUID pointer without throwing", () => {
-			expect.assertions(4);
+			expect.assertions(6);
 
 			const entity = spawnInventory(world, [potion("g1")]);
 			const despawned = spawnInventory(world, [potion("g2")]);
@@ -429,6 +429,8 @@ describe("item lifecycle", () => {
 			expect(
 				getItemFromGUID(world, "missing", { missing: `${entity}_Inventory` }),
 			).toBeUndefined();
+			expect(getItemFromGUID(world, "g1", { g1: "not-a-pointer" })).toBeUndefined();
+			expect(getItemFromGUID(world, "missing", {})).toBeUndefined();
 			expect(getItemFromGUID(world, "g1", { g1: `${entity}_Inventory` })?.guid).toBe("g1");
 		});
 	});

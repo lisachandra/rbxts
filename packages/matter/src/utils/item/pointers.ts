@@ -19,10 +19,11 @@ export type ItemComponent = Components["Items"] | Components["Hotbar"] | Compone
  *
  * @remarks
  *   A ground entity whose items were moved keeps its pointers because the receiving component
- *   re-points them. When an owner pointer is supplied, entries that still name that removed
- *   component are pruned while entries already re-pointed at another container are left alone; this
- *   keeps cleanup order-safe. The legacy two-argument wrapper has no entity identity, so it removes
- *   pointers for every item the component previously listed.
+ *   re-points them. Both built-in item systems reach this rule through {@link foldItemPointers} with
+ *   `preserveRemovedPointers = false`; when an owner pointer is supplied, entries that still name
+ *   that removed component are pruned while entries already re-pointed at another container are
+ *   left alone, keeping cleanup order-safe. The legacy two-argument wrapper has no entity identity,
+ *   so it removes pointers for every item the component previously listed.
  * @param record - The component change record.
  * @param itemPointers - The GUID-to-pointer map to clean.
  * @param ownerPointer - The encoded pointer of the removed component, when known.
