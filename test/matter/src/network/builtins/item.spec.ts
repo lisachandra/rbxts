@@ -289,4 +289,21 @@ describe("item replication private keys", () => {
 
 		expect(decodePrivatePayload(sibling.items[0]!)).toEqual({ damage: 7, durability: 70 });
 	});
+
+	it("should round-trip public data and omit private keys from the deserialized client item", () => {
+		expect.assertions(4);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const payload = serializeList(
+			[makeItem(nestedPrivatePath, { damage: 10, durability: 100, secret: 42 })],
+			reader,
+		);
+		const clientItem = deserializeList(payload.items, reader).items[0]!;
+		const data = clientItem.data as PrivateTestData;
+
+		expect(clientItem.guid).toBe("guid-1");
+		expect(data.damage).toBe(10);
+		expect(data.durability).toBeUndefined();
+		expect(data.secret).toBeUndefined();
+	});
 });
