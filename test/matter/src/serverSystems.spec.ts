@@ -144,6 +144,7 @@ describe("server systems", () => {
 			}),
 		) as AnyEntity;
 		rig.attributes.set("serverEntityId", entity);
+		harness.crate.state.itemPointers = { "guid-hotbar": `${entity}_Hotbar` };
 		store.shared.update({
 			itemPointers: () => ({ "guid-hotbar": `${entity}_Hotbar` }),
 		});
