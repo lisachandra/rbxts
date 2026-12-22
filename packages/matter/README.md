@@ -129,7 +129,7 @@ defineItems({
 From then on `createItem(["Weapon", "Sword"], { damage: 15 }).data.damage` is a `number`, and
 `privateKeys` are stripped from what clients receive. A `privateKeys` declaration applies to its
 exact item path and descendant paths by whole-path prefix, never to an unrelated item that only
-shares a name segment; when multiple definitions match, their private keys are unioned.
+shares a name segment; when multiple definitions match, their private keys are combined.
 
 ### Moving items around
 
