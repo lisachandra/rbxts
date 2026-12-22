@@ -245,7 +245,12 @@ function resolveItemRequest(
 		return undefined;
 	}
 
-	const guid = flippedItemGUIDMap[numericGuid]!;
+	const guid: N<string> = flippedItemGUIDMap[numericGuid];
+	if (guid === undefined) {
+		Log.Debug(`[itemManager] rejected item packet: unknown item guid ${numericGuid}`);
+		return undefined;
+	}
+
 	return { entityId, guid };
 }
 
