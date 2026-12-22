@@ -80,11 +80,15 @@ function getReplicatedData(
 ): [newData: Partial<Item["data"]>, unreplicatedData: Partial<Item["data"]>] {
 	const newData = table.clone(item.data);
 	const unreplicatedData = {};
-	let unreplicatedKeys: Array<string> = [];
+	const unreplicatedKeys = new Set<string>();
 
 	for (const [itemId, excludedKeys] of privateDefinitions) {
-		if (matchesPrivatePath(itemId, item.id)) {
-			unreplicatedKeys = excludedKeys;
+		if (!matchesPrivatePath(itemId, item.id)) {
+			continue;
+		}
+
+		for (const key of excludedKeys) {
+			unreplicatedKeys.add(key);
 		}
 	}
 

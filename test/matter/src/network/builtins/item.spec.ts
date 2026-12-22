@@ -23,6 +23,7 @@ const categoryPrivatePath = ["PrivateCategoryRoot", "Blades", "Dagger"] as unkno
 const categoryPublicPath = ["PrivateCategoryRoot", "Blades", "Axe"] as unknown as ValidItemPath;
 const leafPrivatePath = ["PrivateLeafPrivateRoot", "Tools", "Blade"] as unknown as ValidItemPath;
 const leafPublicPath = ["PrivateLeafPublicRoot", "Other", "Blade"] as unknown as ValidItemPath;
+const nestedPrivatePath = ["PrivateNestedRoot", "Container", "Charm"] as unknown as ValidItemPath;
 
 defineItems({
 	InheritedSerdes: {
@@ -75,6 +76,24 @@ defineItems({
 						serdes: privateSerdes as never,
 					},
 				},
+			},
+		},
+	},
+	PrivateNestedRoot: {
+		children: {
+			Container: {
+				children: {
+					Charm: {
+						defaultData: { damage: 10, durability: 100, secret: 42 },
+						privateKeys: ["durability"],
+						serdes: privateSerdes as never,
+					},
+					Talisman: {
+						defaultData: { damage: 7, durability: 70, secret: 9 },
+						serdes: privateSerdes as never,
+					},
+				},
+				privateKeys: ["secret"],
 			},
 		},
 	},
@@ -236,5 +255,17 @@ describe("item replication private keys", () => {
 
 		expect(decodePrivatePayload(privateBlade.items[0]!)).toEqual({ damage: 7 });
 		expect(decodePrivatePayload(publicBlade.items[0]!)).toEqual({ damage: 9, durability: 90 });
+	});
+
+	it("should strip the union of private keys from nested matching definitions", () => {
+		expect.assertions(1);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const payload = serializeList(
+			[makeItem(nestedPrivatePath, { damage: 10, durability: 100, secret: 42 })],
+			reader,
+		);
+
+		expect(decodePrivatePayload(payload.items[0]!)).toEqual({ damage: 10 });
 	});
 });
