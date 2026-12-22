@@ -8,7 +8,13 @@ import {
 	getItemName,
 	isSameId,
 } from "@lisachandra/matter/utils/item/lookup";
-import { moveItem, removeItem, setItemData } from "@lisachandra/matter/utils/item/state";
+import { foldItemPointers } from "@lisachandra/matter/utils/item/pointers";
+import {
+	getItemFromGUID,
+	moveItem,
+	removeItem,
+	setItemData,
+} from "@lisachandra/matter/utils/item/state";
 import { beforeEach, describe, expect, it } from "@rbxts/jest-globals";
 import { type AnyEntity, World } from "@rbxts/matter";
 
@@ -357,6 +363,23 @@ describe("item lifecycle", () => {
 		});
 	});
 
+	describe("getItemFromGUID", () => {
+		it("should answer undefined for a missing-container, despawned, and absent-GUID pointer without throwing", () => {
+			expect.assertions(4);
+
+			const entity = spawnInventory(world, [potion("g1")]);
+			const despawned = spawnInventory(world, [potion("g2")]);
+			world.despawn(despawned);
+
+			expect(getItemFromGUID(world, "g1", { g1: `${entity}_Hotbar` })).toBeUndefined();
+			expect(getItemFromGUID(world, "g1", { g1: `${despawned}_Inventory` })).toBeUndefined();
+			expect(
+				getItemFromGUID(world, "missing", { missing: `${entity}_Inventory` }),
+			).toBeUndefined();
+			expect(getItemFromGUID(world, "g1", { g1: `${entity}_Inventory` })?.guid).toBe("g1");
+		});
+	});
+
 	/*
 	 * `moveItem` reads its two containers out of one multi-value `world.get`. That call used to carry
 	 * an array cast, which made roblox-ts index the first return value instead of destructuring the
@@ -364,6 +387,73 @@ describe("item lifecycle", () => {
 	 * transfers themselves rather than the crash, so a reintroduced cast fails them.
 	 */
 	describe("moveItem", () => {
+		it("should make a ground move a no-op when the pointer's entity does not hold the requested GUID", () => {
+			expect.assertions(5);
+
+			const model = new Instance("Model");
+			const ground = world.spawn(
+				Components.Items({ items: [potion("g1")], model }),
+			) as AnyEntity;
+			const player = spawnPlayer(world, []);
+			const pointers = { missing: `${ground}` };
+
+			moveItem(world, player, "missing", "Inventory", pointers);
+
+			const items = world.get(ground, Components.Items)!;
+
+			expect(world.get(player, Components.Inventory)!.items.size()).toBe(0);
+			expect(world.contains(ground)).toBe(true);
+			expect(items.items.size()).toBe(1);
+			expect(items.items[0]!.guid).toBe("g1");
+			expect(items.moved).toBeUndefined();
+		});
+
+		it("should remove only the requested item from a multi-item ground entity and settle pointers on the destination", () => {
+			expect.assertions(10);
+
+			const model = new Instance("Model");
+			const ground = world.spawn(
+				Components.Items({ items: [potion("g1"), potion("g2")], model }),
+			) as AnyEntity;
+			const player = spawnPlayer(world, []);
+			const pointers = { g1: `${ground}`, g2: `${ground}` };
+			const oldGround = world.get(ground, Components.Items)!;
+
+			moveItem(world, player, "g2", "Inventory", pointers);
+
+			const groundComponent = world.get(ground, Components.Items)!;
+			const playerInventory = world.get(player, Components.Inventory)!;
+
+			expect(playerInventory.items.size()).toBe(1);
+			expect(playerInventory.items[0]!.guid).toBe("g2");
+			expect(world.contains(ground)).toBe(true);
+			expect(groundComponent.model).toBe(model);
+			expect(groundComponent.items.size()).toBe(1);
+			expect(groundComponent.items[0]!.guid).toBe("g1");
+			expect(groundComponent.moved).toBeUndefined();
+			expect(getItemFromGUID(world, "g1", pointers)?.guid).toBe("g1");
+
+			const sourceRecord = { new: groundComponent, old: oldGround };
+			const destinationRecord = { new: playerInventory };
+			const sourceFirst = foldItemPointers(
+				foldItemPointers(pointers, ground, "Items", sourceRecord, false),
+				player,
+				"Inventory",
+				destinationRecord,
+				false,
+			);
+			const destinationFirst = foldItemPointers(
+				foldItemPointers(pointers, player, "Inventory", destinationRecord, false),
+				ground,
+				"Items",
+				sourceRecord,
+				false,
+			);
+
+			expect(sourceFirst).toEqual({ g1: `${ground}`, g2: `${player}_Inventory` });
+			expect(destinationFirst).toEqual({ g1: `${ground}`, g2: `${player}_Inventory` });
+		});
+
 		it("should move an item from the inventory into the hotbar", async () => {
 			expect.assertions(3);
 
@@ -414,6 +504,26 @@ describe("item lifecycle", () => {
 			 * of the server that the item left under its own steam rather than vanishing.
 			 */
 			expect(world.get(ground, Components.Items)!.moved).toBe(true);
+		});
+
+		it("should defer despawning a ground entity when its last item is picked up", async () => {
+			expect.assertions(4);
+
+			const ground = world.spawn(
+				Components.Items({ items: [potion("g1")], model: new Instance("Model") }),
+			) as AnyEntity;
+			const player = spawnPlayer(world, []);
+			const pointers = { g1: `${ground}` };
+
+			moveItem(world, player, "g1", "Inventory", pointers);
+
+			expect(world.contains(ground)).toBe(true);
+			expect(world.get(ground, Components.Items)!.moved).toBe(true);
+			expect(world.get(player, Components.Inventory)!.items[0]!.guid).toBe("g1");
+
+			await flush();
+
+			expect(world.contains(ground)).toBe(false);
 		});
 
 		it("should do nothing when the pointer names no entity", () => {

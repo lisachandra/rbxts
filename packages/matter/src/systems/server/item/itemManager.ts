@@ -107,7 +107,7 @@ function moveItemTo(
 	}
 
 	moveItem(world, entityId, guid, arrival, itemPointers);
-	return { ...itemPointers, [guid]: encodeItemPointer(pointerEntityId, arrival) };
+	return { ...itemPointers, [guid]: encodeItemPointer(entityId, arrival) };
 }
 
 /* Drops an item from the player's inventory or hotbar into the world. */

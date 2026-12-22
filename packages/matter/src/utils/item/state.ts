@@ -7,7 +7,6 @@ import type { Item } from "../../components";
 import { Components } from "../../components";
 import type { ValidItemPath } from "../../items/definitions";
 import type { ItemContainer, ItemHierarchyIds } from "../../items/types";
-import { itemEntityId, parseItemPointer } from "../itemPointer";
 import { storedItemPointers } from "./legacyPointers";
 import { getItemModel, isSameId } from "./lookup";
 import { getHeldItem } from "./mutation";
@@ -70,7 +69,8 @@ export function addItem<P extends ValidItemPath>(
  * @param world - The Matter world instance.
  * @param guid - The GUID of the item.
  * @param itemPointers - The owning GUID-to-pointer map; omitted only by legacy callers.
- * @returns The matching item, or undefined if not found.
+ * @returns The matching item, or undefined when the pointer is missing or malformed, its entity or
+ *   claimed container is gone, or that container lacks the requested GUID.
  */
 export function getItemFromGUID<P extends ValidItemPath>(
 	world: World,
@@ -78,27 +78,7 @@ export function getItemFromGUID<P extends ValidItemPath>(
 	itemPointers?: ItemPointers,
 ): N<Item<P>> {
 	const pointers = itemPointers ?? storedItemPointers();
-
-	if (pointers[guid] === undefined) {
-		return;
-	}
-
-	const pointer = parseItemPointer(pointers[guid]);
-	if (pointer === undefined || !world.contains(pointer.entityId)) {
-		return;
-	}
-
-	const itemContainer = pointer.container
-		? world.get(pointer.entityId, Components[pointer.container])!.items
-		: world.get(pointer.entityId, Components.Items)!.items;
-
-	for (const item of itemContainer) {
-		if (item.guid === guid) {
-			return item as Item<P>;
-		}
-	}
-
-	return undefined;
+	return getHeldItem(world, pointers, guid)?.item as N<Item<P>>;
 }
 
 /**
@@ -157,8 +137,9 @@ export function getItemWithIdFromGUID<P extends ValidItemPath, U extends N<boole
 	});
 }
 /**
- * Moves an item between an entity's inventory and hotbar, or from another entity's inventory.
- * Handles cleanup and 'Moved' status for inter-entity transfers.
+ * Moves an item between an entity's inventory and hotbar, or from a ground entity's `Items`
+ * component. A ground pickup removes only the requested item and keeps sibling ground items alive;
+ * picking up the last ground item marks the source moved and despawns it after the delay.
  *
  * @param world - The Matter world instance.
  * @param entityId - The ID of the entity in the world.
@@ -173,6 +154,14 @@ export function moveItem(
 	destination: "Hotbar" | "Inventory",
 	itemPointers?: ItemPointers,
 ): void {
+	const pointers = itemPointers ?? storedItemPointers();
+	const held = getHeldItem(world, pointers, guid);
+	if (held === undefined) {
+		return;
+	}
+
+	const {item} = held;
+	const entityIdForGuid = held.entityId;
 	/*
 	 * No array cast: `World.get` answers a `LuaTuple`, and casting it to a tuple type makes roblox-ts
 	 * index the first return value instead of destructuring the multiple returns. That compiled to
@@ -180,14 +169,11 @@ export function moveItem(
 	 */
 	const [inventory, hotbar] = world.get(entityId, Components.Inventory, Components.Hotbar);
 
-	const pointers = itemPointers ?? storedItemPointers();
-	const item = getItemFromGUID(world, guid, pointers)!;
-	const entityIdForGuid = itemEntityId(pointers[guid]);
-	if (entityIdForGuid === undefined) {
-		return;
-	}
-
 	if (entityIdForGuid !== entityId) {
+		if (held.container !== undefined) {
+			return;
+		}
+
 		const items = world.get(entityIdForGuid, Components.Items);
 		const itemContainer = destination === "Inventory" ? inventory : hotbar;
 
@@ -198,14 +184,20 @@ export function moveItem(
 
 		assert(itemContainer, `Cannot move item into a ${destination} the entity does not have`);
 
-		// Mark as moved and transfer to the new entity. Clean up the old entity afterwards.
-		world.insert(entityIdForGuid, items.patch({ moved: true }));
+		const remainingItems = items.items.filter((candidate) => candidate.guid !== guid);
 		world.insert(entityId, itemContainer.patch({ items: [...itemContainer.items, item] }));
 
-		// Use task.delay instead of task.defer so it can be mocked in tests
-		task.delay(0, () => {
-			world.despawn(entityIdForGuid);
-		});
+		if (remainingItems.size() === 0) {
+			// Mark as moved and despawn the emptied ground entity afterwards.
+			world.insert(entityIdForGuid, items.patch({ moved: true }));
+
+			// Use task.delay instead of task.defer so it can be mocked in tests
+			task.delay(0, () => {
+				world.despawn(entityIdForGuid);
+			});
+		} else {
+			world.insert(entityIdForGuid, items.patch({ items: remainingItems }));
+		}
 
 		return;
 	}
