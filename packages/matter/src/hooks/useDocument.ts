@@ -15,16 +15,39 @@ import { None } from "@rbxts/sift";
 const LOAD_ATTEMPT_LIMIT = 3;
 
 /**
- * Failed loads per discriminator, cleared when a load succeeds or its session ends.
+ * Failed loads per discriminator for the current load generation.
  *
  * @remarks
  *   The retry after a failed load is driven by the caller polling this hook, so it needs a bound:
  *   `waitForPlayerLoaded` polls once a second and a render loop can poll every frame, which would
- *   turn a DataStore outage into a load storm. Keyed by discriminator rather than by `Player` so a
- *   failure outlives a rejoin inside the same load sequence — the entry is dropped when the session
- *   ends or the load succeeds.
+ *   turn a DataStore outage into a load storm. A caller that supplies a `player` owns a budget per
+ *   `Player` instance: a new instance for the same discriminator starts a fresh budget, so a player
+ *   kicked after exhaustion can rejoin the same server and load. An omitted `player` shares the
+ *   discriminator's budget across calls.
  */
-const attempts = new Map<string, number>();
+interface LoadAttemptBudget {
+	failures: number;
+	session: Player | undefined;
+}
+
+const attempts = new Map<string, LoadAttemptBudget>();
+
+function getAttemptBudget(discriminator: string, player?: Player): LoadAttemptBudget {
+	const current = attempts.get(discriminator);
+	if (current !== undefined && current.session === player) {
+		return current;
+	}
+
+	const budget: LoadAttemptBudget = { failures: 0, session: player };
+	attempts.set(discriminator, budget);
+	return budget;
+}
+
+function releaseAttemptBudget(discriminator: string, budget: LoadAttemptBudget): void {
+	if (attempts.get(discriminator) === budget) {
+		attempts.delete(discriminator);
+	}
+}
 
 /**
  * A hook that retrieves a Dataforge Profile for a given player. Handles loading and caching of
@@ -55,7 +78,8 @@ export function useDocument(
 	const discriminator = `Player_${userId}`;
 
 	if (!(discriminator in store.documents)) {
-		if ((attempts.get(discriminator) ?? 0) >= LOAD_ATTEMPT_LIMIT) {
+		const budget = getAttemptBudget(discriminator, player);
+		if (budget.failures >= LOAD_ATTEMPT_LIMIT) {
 			// Already given up on this discriminator: answer `undefined` without touching the store.
 			return { discriminator, document: undefined };
 		}
@@ -82,12 +106,12 @@ export function useDocument(
 				if (player !== undefined && !player.Parent) {
 					profile.unload();
 					// The session is over, so the next one starts with a clean attempt count.
-					attempts.delete(discriminator);
+					releaseAttemptBudget(discriminator, budget);
 					delete store.documents[discriminator];
 					return;
 				}
 
-				attempts.delete(discriminator);
+				releaseAttemptBudget(discriminator, budget);
 
 				Log.Info(`document loaded for Player: ${name}`);
 				store.documents[discriminator] = profile;
@@ -113,8 +137,8 @@ export function useDocument(
 				});
 			})
 			.catch((err: unknown) => {
-				const failed = (attempts.get(discriminator) ?? 0) + 1;
-				attempts.set(discriminator, failed);
+				const failed = budget.failures + 1;
+				budget.failures = failed;
 
 				/*
 				 * Clearing the sentinel is what makes the next call retry. Leaving it behind made the

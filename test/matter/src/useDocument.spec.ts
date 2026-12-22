@@ -87,6 +87,13 @@ async function settle(scheduler: dataforge.VirtualScheduler, key: string): Promi
 	return isLoaded(key);
 }
 
+/** Waits out a failed load so its catch handler has run. */
+async function drainFailure(): Promise<void> {
+	for (const _ of $range(0, 4)) {
+		await Promise.delay(0.02);
+	}
+}
+
 describe("useDocument", () => {
 	it("should answer the discriminator and no document on the first call", () => {
 		expect.assertions(3);
@@ -267,5 +274,33 @@ describe("useDocument", () => {
 		// The player still in the server is told to rejoin rather than left waiting forever.
 		expect(kicks.size()).toBe(1);
 		expect(kicks[0]).toBe("Document failed to load, please rejoin");
+	});
+
+	it("should start a fresh load when a player rejoins after exhausting the attempt limit", async () => {
+		expect.assertions(5);
+
+		const kicks = new Array<string>();
+		const { store: failingStore } = createTestStore();
+		const failing = failingStore as unknown as dataforge.Store<CollectionData>;
+		const first = createMockPlayer("Player_18", kicks);
+		failingStore.close();
+
+		for (let round = 0; round < 4; round++) {
+			useDocument(failing, 18, first);
+			await drainFailure();
+		}
+
+		expect(kicks.size()).toBe(1);
+		expect(store.documents.Player_18).toBeUndefined();
+
+		const { scheduler, store: healthyStore } = createTestStore();
+		const healthy = healthyStore as unknown as dataforge.Store<CollectionData>;
+		const rejoined = createMockPlayer("Player_18", kicks);
+
+		const nextSession = useDocument(healthy, 18, rejoined);
+
+		expect(nextSession.document).toBeUndefined();
+		expect(await settle(scheduler, "Player_18")).toBe(true);
+		expect(useDocument(healthy, 18, rejoined).document).toBeDefined();
 	});
 });
