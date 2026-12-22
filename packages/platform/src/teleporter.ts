@@ -282,6 +282,35 @@ export function isValidTeleport(player: Player, logInvalid = true): TeleportVeri
 	return returned;
 }
 
+/** How a `TeleportInitFailed` result should be handled by the teleport failure policy. */
+export type TeleportInitClassification = { kind: "terminal" } | { kind: "unexpected" };
+
+/**
+ * Classifies a `TeleportInitFailed` result without retrying or halting.
+ *
+ * @remarks
+ *   Pure so the classification matrix can be checked without a live `TeleportService`, whose
+ *   failure signal the emulator cannot fire. Terminal expected failures are outcomes that should
+ *   warn and stop rather than halt the server.
+ * @param result - The result reported by `TeleportService.TeleportInitFailed`.
+ * @returns The classification for the result.
+ */
+export function classifyTeleportInitResult(
+	result: Enum.TeleportResult,
+): TeleportInitClassification {
+	if (
+		result === Enum.TeleportResult.GameFull ||
+		result === Enum.TeleportResult.GameNotFound ||
+		result === Enum.TeleportResult.GameEnded ||
+		result === Enum.TeleportResult.Unauthorized ||
+		result === Enum.TeleportResult.IsTeleporting
+	) {
+		return { kind: "terminal" };
+	}
+
+	return { kind: "unexpected" };
+}
+
 /**
  * Teleports a group of players to a specified place, retrying upon failure.
  *
