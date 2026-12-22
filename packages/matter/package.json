@@ -48,6 +48,10 @@
 			"import": "./out/utils/item/init.luau",
 			"types": "./out/utils/item/index.d.ts"
 		},
+		"./utils/item/guidMap": {
+			"import": "./out/utils/item/guidMap.luau",
+			"types": "./out/utils/item/guidMap.d.ts"
+		},
 		"./utils/item/lookup": {
 			"import": "./out/utils/item/lookup.luau",
 			"types": "./out/utils/item/lookup.d.ts"

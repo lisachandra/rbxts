@@ -9,11 +9,12 @@ import { catcher, getHumanoid } from "@lisachandra/core/utils/main";
 import type { Crate } from "@rbxts/crate";
 import Log from "@rbxts/log";
 import type { AnyEntity, DebugWidgets, SystemStruct, World } from "@rbxts/matter";
-import { equals as dictionaryEquals, filter, flip, map, values } from "@rbxts/sift/Dictionary";
+import { equals as dictionaryEquals, filter, flip } from "@rbxts/sift/Dictionary";
 
 import { Components, isComponent } from "../../../components";
 import { useMessage } from "../../../hooks";
 import { Message, messaging } from "../../../network";
+import { deriveItemGUIDMap } from "../../../utils/item/guidMap";
 import { getItemTool } from "../../../utils/item/lookup";
 import { getHeldItem, validateDropRequest } from "../../../utils/item/mutation";
 import { foldItemPointers } from "../../../utils/item/pointers";
@@ -252,29 +253,6 @@ function updateItemPointers(
 	return updatedItemPointers;
 }
 
-function generateUnusedIds(state: ServerState): Array<number> {
-	const usedIds: Array<number> = values(state.itemGUIDMap);
-	const unusedIds: Array<number> = table.create(maxItems - usedIds.size());
-
-	for (const index of $range(0, maxItems - 1)) {
-		if (!usedIds.includes(index)) {
-			unusedIds.push(index);
-		}
-	}
-
-	return unusedIds;
-}
-
-function createNewItemGUIDMap(
-	state: ServerState,
-	newItemPointers: ServerState["itemPointers"],
-	unusedIds: Array<number>,
-): Record<string, number> {
-	return map(newItemPointers, (_, guid) => {
-		return $tuple(state.itemGUIDMap[guid] ?? unusedIds.shift()!, guid);
-	});
-}
-
 /*
  * Handles item interactions (moving, dropping, spawning) and synchronizes with
  * the game state.
@@ -308,10 +286,12 @@ function system(world: World, crate: Crate<ServerState>): void {
 		return;
 	}
 
-	crate.update({ itemPointers: () => newItemPointers }).catch(catcher());
+	const newItemGUIDMap = deriveItemGUIDMap(state.itemGUIDMap, newItemPointers, maxItems);
+	if (newItemGUIDMap === undefined) {
+		Log.Fatal("[itemManager] item GUID space exhausted; cannot allocate an id for a new item");
+	}
 
-	const unusedIds = generateUnusedIds(state);
-	const newItemGUIDMap = createNewItemGUIDMap(state, newItemPointers, unusedIds);
+	crate.update({ itemPointers: () => newItemPointers }).catch(catcher());
 
 	if (dictionaryEquals(newItemGUIDMap, state.itemGUIDMap)) {
 		return;

@@ -282,7 +282,7 @@ describe("item lifecycle", () => {
 			await flush();
 
 			const removed = removeItem(world, "g2");
-			const {items} = world.get(entity, Components.Items)!;
+			const { items } = world.get(entity, Components.Items)!;
 
 			expect(removed?.guid).toBe("g2");
 			expect(world.contains(entity)).toBe(true);
@@ -303,7 +303,7 @@ describe("item lifecycle", () => {
 			expect(removeItem(world, "missing")).toBeUndefined();
 			expect(world.contains(entity)).toBe(true);
 
-			const {items} = world.get(entity, Components.Items)!;
+			const { items } = world.get(entity, Components.Items)!;
 
 			expect(items.size()).toBe(1);
 			expect(items[0]).toEqual(item);
@@ -322,7 +322,7 @@ describe("item lifecycle", () => {
 			await flush();
 
 			const removed = removeItem(world, "g2", 2);
-			const {items} = world.get(entity, Components.Items)!;
+			const { items } = world.get(entity, Components.Items)!;
 
 			expect(removed?.amount).toBe(2);
 			expect(removed?.guid).never.toBe("g2");
