@@ -25,16 +25,6 @@
 		},
 		{
 			"issues": [
-				"119",
-				"120",
-				"121"
-			],
-			"name": "ui-fixes",
-			"notes": "Order 119 -> 120 -> 121 is serialization; files are distinct (components/virtualScroller.tsx, hooks/useWorldToScreen.ts, hooks/useComponentRecord.ts). No overlap with other batches; no UI integration batch is open.",
-			"title": "ui: scroller purity and projection/record hooks"
-		},
-		{
-			"issues": [
 				"122"
 			],
 			"name": "react-router-history",
@@ -60,6 +50,6 @@
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-22T11:47:51.954Z",
+	"updatedAt": "2026-12-22T11:48:01.979Z",
 	"version": 3
 }
