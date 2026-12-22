@@ -1,4 +1,5 @@
 import {
+	createItemListDeserializer,
 	createItemListSerializer,
 	InMemoryCodecStateReader,
 	type ItemData,
@@ -6,12 +7,22 @@ import {
 import type { Item } from "@lisachandra/matter/components";
 import { defineItems } from "@lisachandra/matter/items";
 import type { ValidItemPath } from "@lisachandra/matter/items";
+import { getNumericItemIdFromId } from "@lisachandra/matter/utils/item/lookup";
 import { describe, expect, it } from "@rbxts/jest-globals";
 import { component } from "@rbxts/matter";
+import createSerializer, { type u16 } from "@rbxts/serio";
 
+const inheritedSerdes = createSerializer<{ damage?: u16 }>();
 const missingSerdesPath = ["MissingSerdes", "Leaf"] as unknown as ValidItemPath;
+const inheritedSerdesPath = ["InheritedSerdes", "Leaf"] as unknown as ValidItemPath;
 
 defineItems({
+	InheritedSerdes: {
+		children: {
+			Leaf: { defaultData: { damage: 5 } },
+		},
+		serdes: inheritedSerdes as never,
+	},
 	MissingSerdes: {
 		children: {
 			Leaf: { defaultData: { weight: 1 } },
@@ -54,6 +65,15 @@ function serializeList(items: Array<Item>, reader: InMemoryCodecStateReader): Te
 	) as TestPayload;
 }
 
+function deserializeList(items: Array<ItemData>, reader: InMemoryCodecStateReader): TestComponent {
+	const deserializer = createItemListDeserializer<TestPayload, TestComponent>(
+		"Inventory",
+		undefined,
+		reader,
+	);
+	return deserializer({ items }, 99 as never, undefined) as TestComponent;
+}
+
 describe("item replication serdes lookup", () => {
 	it("should halt with a missing-SerDes error when serializing a leaf with defaultData and no SerDes", () => {
 		expect.assertions(1);
@@ -61,6 +81,19 @@ describe("item replication serdes lookup", () => {
 		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
 
 		expect(() => serializeList([makeItem(missingSerdesPath, { weight: 1 })], reader)).toThrow(
+			"Missing SerDes for item path (MissingSerdes.Leaf)",
+		);
+	});
+
+	it("should halt with a missing-SerDes error when deserializing a buffered payload for a leaf with no SerDes", () => {
+		expect.assertions(1);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const encoded = serializeList([makeItem(inheritedSerdesPath, { damage: 1 })], reader)
+			.items[0]!;
+		const missingSerdesId = getNumericItemIdFromId(missingSerdesPath)!;
+
+		expect(() => deserializeList([{ ...encoded, id: missingSerdesId }], reader)).toThrow(
 			"Missing SerDes for item path (MissingSerdes.Leaf)",
 		);
 	});
