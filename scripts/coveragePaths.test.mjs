@@ -275,6 +275,12 @@ describe("checkFloors", () => {
 
 describe("the committed policy", () => {
 	test("should floor every lane under test/ and the repository from the one table", () => {
+		/*
+		 * The default is that every lane reports and holds a floor, so the table is pinned against
+		 * the tree as a bijection: adding `test/foo` without deciding its floor fails here, rather
+		 * than `test/foo` sitting outside the promise the floors make, and a floor for a lane
+		 * directory that no longer exists fails the same way.
+		 */
 		const testRoot = path.join(import.meta.dirname, "..", "test");
 		const lanes = fs
 			.readdirSync(testRoot, { withFileTypes: true })
@@ -330,27 +336,5 @@ describe("the committed policy", () => {
 		assert.match(document_, /## Measured Versus Unmeasured/u);
 		assert.match(document_, /no coverage summary was written/u);
 		assert.doesNotMatch(document_, /UNMEASURED_REASONS/u);
-	});
-
-	test("should floor every lane the repository has, so a new one cannot arrive unclassified", () => {
-		/*
-		 * The default is now that every lane reports and holds a floor. This pins the table against
-		 * the tree: adding `test/foo` without deciding its floor fails here, rather than
-		 * `test/foo` sitting outside the promise the floors make.
-		 */
-		const testRoot = path.join(import.meta.dirname, "..", "test");
-		const lanes = fs
-			.readdirSync(testRoot, { withFileTypes: true })
-			.filter((entry) => entry.isDirectory())
-			.map((entry) => entry.name)
-			.sort();
-
-		const unclassified = lanes.filter((lane) => !FLOORS.has(lane));
-
-		assert.deepEqual(
-			unclassified,
-			[],
-			`every lane needs a floor; unclassified: ${unclassified.join(", ")}`,
-		);
 	});
 });
