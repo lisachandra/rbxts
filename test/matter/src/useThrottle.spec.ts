@@ -142,4 +142,38 @@ describe("useThrottle", () => {
 
 		expect(results).toEqual([false, true, false, true]);
 	});
+
+	it("should retain state for a discriminator skipped while its throttle window is still open", async () => {
+		expect.assertions(2);
+
+		const { disconnect, fire, loop } = harness();
+		const results = new Array<boolean>();
+		let active = true;
+
+		loop.scheduleSystem(() => {
+			if (!active) {
+				return;
+			}
+
+			results.push(useThrottle(SECONDS, "retained"));
+		});
+
+		const startedAt = os.clock();
+		fire();
+
+		expect(results).toEqual([false]);
+
+		// A skipped frame inside the window runs cleanup; it must abort and keep the storage.
+		active = false;
+		fire();
+
+		// Wait past the window without running frames so cleanup cannot run again.
+		await waitUntil(startedAt + SECONDS + MARGIN);
+
+		active = true;
+		fire();
+		disconnect();
+
+		expect(results).toEqual([false, true]);
+	});
 });
