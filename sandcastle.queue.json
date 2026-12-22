@@ -2,15 +2,6 @@
 	"sequences": [
 		{
 			"issues": [
-				"89",
-				"80"
-			],
-			"name": "coverage-policy",
-			"notes": "Order 89 -> 80. Both touch scripts/coveragePaths.mjs, scripts/coveragePaths.test.mjs and docs/agents/coverage.md; #80 also touches scripts/coverage.mjs. They are serialized by position in this batch because #80 re-cuts the floors and replaces the attribution arithmetic #89 reorganizes. No packages/ file and no test/ lane, so there is no overlap with matter-item-seam or repo-hygiene; the batch runs as a parallel lane. #80 was relabeled ready-for-agent after the attribution decision, so the earlier exclusion no longer applies.",
-			"title": "repo: one home per coverage floor"
-		},
-		{
-			"issues": [
 				"110",
 				"108",
 				"109",
@@ -35,6 +26,6 @@
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-22T14:41:13.311Z",
+	"updatedAt": "2026-12-22T14:41:46.530Z",
 	"version": 3
 }
