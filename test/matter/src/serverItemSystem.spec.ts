@@ -546,3 +546,80 @@ describe("server item system drop pointers", () => {
 		cleanupDrop(setup);
 	});
 });
+
+interface GuardEnvironment {
+	crate: CrateHarness;
+	fixtures: ItemFixtures;
+	ground: AnyEntity;
+	harness: SystemHarness;
+	rig: FakeRig;
+}
+
+function createGuardEnvironment(itemGUIDMap: Record<string, number>): GuardEnvironment {
+	const fixtures = installItemFixtures();
+	const rig = createFakeRig();
+	rig.rootPart.Position = new Vector3(0, 5, 0);
+	rig.rootPart.CFrame = new CFrame(new Vector3(0, 5, 0));
+	const crate = createCrate({ itemGUIDMap, itemPointers: {} });
+	const harness = createSystemHarness({ crate, systemKey: "serverItemManager" });
+	const groundModel = new Instance("Model");
+	const groundPart = new Instance("Part");
+	groundPart.Parent = groundModel;
+	groundModel.PrimaryPart = groundPart;
+	groundModel.PivotTo(new CFrame(new Vector3(0, 5, 0)));
+	const ground = harness.world.spawn(
+		Components.Items({ items: [potion("g-ground")], model: groundModel }),
+	) as AnyEntity;
+	harness.world.commitCommands();
+
+	return { crate, fixtures, ground, harness, rig };
+}
+
+function cleanupGuard(environment: GuardEnvironment, actors: Array<AnyEntity> = []): void {
+	for (const actor of actors) {
+		if (environment.harness.world.contains(actor)) {
+			environment.harness.world.despawn(actor);
+		}
+	}
+
+	const groundEntities = new Array<AnyEntity>();
+	for (const [entityId, component] of environment.harness.world.query(Components.Items)) {
+		component.model.Destroy();
+		groundEntities.push(entityId);
+	}
+
+	for (const entityId of groundEntities) {
+		environment.harness.world.despawn(entityId);
+	}
+
+	environment.harness.close();
+	destroyItemFixtures(environment.fixtures);
+}
+
+describe("server item system packet guards", () => {
+	it("should ignore item packets when the player has no serverEntityId attribute", () => {
+		expect.assertions(4);
+
+		const setup = createGuardEnvironment({ "g-ground": 7 });
+		setup.harness.fire();
+
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, setup.rig.player, {
+			destination: true,
+			guid: 7,
+		});
+		setup.harness.messaging.dispatch("server", Message.DropItem, setup.rig.player, {
+			amount: 1,
+			guid: 7,
+		});
+		setup.harness.fire();
+
+		const groundComponent = setup.harness.world.get(setup.ground, Components.Items);
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(setup.crate.state.itemPointers).toEqual({ "g-ground": `${setup.ground}` });
+		expect(groundComponent?.items.size()).toBe(1);
+		expect(groundComponent?.items[0]?.guid).toBe("g-ground");
+
+		cleanupGuard(setup);
+	});
+});

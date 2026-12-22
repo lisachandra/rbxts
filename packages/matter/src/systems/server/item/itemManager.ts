@@ -189,6 +189,26 @@ function resyncItems(state: ServerState, player: Player, guid: string): void {
 	}
 }
 
+interface ItemRequest {
+	readonly entityId: AnyEntity;
+	readonly guid: string;
+}
+
+function resolveItemRequest(
+	player: Player,
+	flippedItemGUIDMap: Record<string, string>,
+	numericGuid: number,
+): N<ItemRequest> {
+	const entityId = player.GetAttribute<AnyEntity>("serverEntityId");
+	if (entityId === undefined) {
+		Log.Debug("[itemManager] rejected item packet: player entity is unavailable");
+		return undefined;
+	}
+
+	const guid = flippedItemGUIDMap[numericGuid]!;
+	return { entityId, guid };
+}
+
 function handleMoveItemPacket(
 	world: World,
 	newItemPointers: ServerState["itemPointers"],
@@ -201,12 +221,20 @@ function handleMoveItemPacket(
 		return newItemPointers;
 	}
 
-	const entityId = player.GetAttribute<AnyEntity>("serverEntityId")!;
-	const guid = flippedItemGUIDMap[data.guid]!;
+	const request = resolveItemRequest(player, flippedItemGUIDMap, data.guid);
+	if (request === undefined) {
+		return newItemPointers;
+	}
 
 	return (
-		moveItemTo(world, entityId, humanoid, newItemPointers, guid, data.destination) ??
-		newItemPointers
+		moveItemTo(
+			world,
+			request.entityId,
+			humanoid,
+			newItemPointers,
+			request.guid,
+			data.destination,
+		) ?? newItemPointers
 	);
 }
 
@@ -222,11 +250,14 @@ function handleDropItemPacket(
 		return newItemPointers;
 	}
 
-	const entityId = player.GetAttribute<AnyEntity>("serverEntityId")!;
-	const guid = flippedItemGUIDMap[data.guid]!;
+	const request = resolveItemRequest(player, flippedItemGUIDMap, data.guid);
+	if (request === undefined) {
+		return newItemPointers;
+	}
 
 	return (
-		dropItem(world, entityId, humanoid, newItemPointers, guid, data.amount) ?? newItemPointers
+		dropItem(world, request.entityId, humanoid, newItemPointers, request.guid, data.amount) ??
+		newItemPointers
 	);
 }
 
