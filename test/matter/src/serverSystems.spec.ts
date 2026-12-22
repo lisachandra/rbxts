@@ -422,6 +422,30 @@ describe("server systems", () => {
 		fixture.cleanup();
 	});
 
+	it("should ignore a tool with an empty guid attribute", () => {
+		expect.assertions(2);
+
+		const item = makePotion("guid-hotbar");
+		const fixture = createHotbarEquipFixture([item]);
+		const { entity, harness, rig } = fixture;
+		const pointers = { "guid-hotbar": `${entity}_Hotbar` };
+		harness.crate.state.itemPointers = pointers;
+		store.shared.update({ itemPointers: () => pointers });
+
+		const tool = new Instance("Tool");
+		tool.SetAttribute("guid", "");
+		rig.state.characterTool = tool;
+		rig.childAdded.fire(tool);
+		harness.fire();
+		harness.world.commitCommands();
+
+		expect(harness.errors.size()).toBe(0);
+		expect(harness.world.get(entity, Components.Hotbar)!.equipped).toBe("guid-hotbar");
+
+		tool.Destroy();
+		fixture.cleanup();
+	});
+
 	it("should initialize hotbar equipment and react to tool child events", async () => {
 		expect.assertions(7);
 

@@ -24,7 +24,7 @@ function handleToolEquip(
 	itemPointers: ServerState["itemPointers"],
 ): void {
 	const guid = tool.GetAttribute<string>("guid");
-	if (guid === undefined) {
+	if (!typeIs(guid, "string") || guid === "") {
 		Log.Debug("[hotbarManager] ignored tool without a guid attribute");
 		return;
 	}
