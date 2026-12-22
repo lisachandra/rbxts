@@ -25,15 +25,6 @@
 		},
 		{
 			"issues": [
-				"111",
-				"115"
-			],
-			"name": "matter-hooks",
-			"notes": "Order 111 -> 115 is serialization only; both touch packages/matter hooks but different files (hooks/useDocument.ts and hooks/useThrottle.ts). Neither file is changed by the unlanded matter-item-seam integration, and this batch touches no item/network/system file, so it can run as a parallel lane beside matter-item-seam. No overlap with matter-replication or coverage-floor-followup.",
-			"title": "matter: document and throttle hook cleanup"
-		},
-		{
-			"issues": [
 				"116",
 				"117",
 				"118"
@@ -79,6 +70,6 @@
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-22T11:47:34.661Z",
+	"updatedAt": "2026-12-22T11:47:44.945Z",
 	"version": 3
 }
