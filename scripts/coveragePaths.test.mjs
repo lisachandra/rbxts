@@ -155,6 +155,14 @@ describe("attributeLanes", () => {
 		}
 	});
 
+	test("should reject a coverage file that matches no attribution rule", () => {
+		assert.throws(
+			() =>
+				attributeLanes([{ lane: "core", summary: { "/repo/other/file.ts": summary(1, 1) } }]),
+			/coverage file has no attribution rule: \/repo\/other\/file\.ts/u,
+		);
+	});
+
 	test("should leave a lane's owned total and floor verdict unchanged when a mounted package file changes", () => {
 		const summaries = (matterLines, platformCovered) => [
 			{

@@ -9,8 +9,9 @@ deciding whether new code needs a spec before it lands.
 floor and the per-lane floors only ratchet up.
 
 The floors are not the destination and are not a target. They are the promise that the measured
-number will not go down. Every lane measured for the first time on 2026-11-19 — the first run whose
-harness probed the mounted packages too — and each floor sits at that measurement.
+number will not go down. The lanes were first measured on 2026-11-19, when the harness began probing
+the mounted packages too; the floors were re-cut to the owned-only attribution measurement on
+2026-12-22.
 
 The current floor for every lane, and for `repository`, is the `FLOORS` table in
 `scripts/coveragePaths.mjs`. This document deliberately links to it instead of restating the
@@ -67,9 +68,9 @@ demotes.
 
 ## Attribution
 
-A lane's floor counts only the files that lane owns. `test/<lane>` owns its own
-`test/<lane>/src/**` files, and each of the six lane-owned packages owns the mounted
-`@lisachandra/<lane>` files that match it:
+A lane's floor counts only the files that lane owns. Each `test/<lane>` owns its own
+`test/<lane>/src/**` files; for the six lane-owned packages, the matching lane also owns the
+mounted `@lisachandra/<lane>` files:
 
 | Lane             | Owns                                                        |
 | ---------------- | ----------------------------------------------------------- |
