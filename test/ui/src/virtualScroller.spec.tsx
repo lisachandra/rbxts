@@ -156,6 +156,30 @@ describe("virtualScroller", () => {
 			unmount();
 		});
 
+		it("should render with a frozen persistentItems array without mutating it", () => {
+			expect.assertions(2);
+
+			const rendered = new Array<number | string>();
+			const persistent = table.freeze([1, 5]);
+
+			const { unmount } = render(
+				<VirtualScroller
+					itemCount={10}
+					itemHeight={100}
+					persistentItems={persistent as Array<number>}
+					renderItem={(index) => {
+						rendered.push(index);
+						return [<textlabel Text={`Item ${index}`} />];
+					}}
+				/>,
+			);
+
+			expect(rendered).toEqual([1, 5, 2]);
+			expect(persistent).toEqual([1, 5]);
+
+			unmount();
+		});
+
 		it("should key non-dynamic frames through getKey and render a template without native props", () => {
 			expect.assertions(3);
 
