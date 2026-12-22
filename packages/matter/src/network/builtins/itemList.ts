@@ -163,6 +163,10 @@ export function createItemListSerializer<
 			return undefined;
 		}
 
+		if (record.old === undefined) {
+			deleteSnapshot(playerEntityId, componentEntityId);
+		}
+
 		const previousSnapshot = getSnapshot(playerEntityId, componentEntityId);
 		const [items, updatedItems] = itemsSerializer(
 			{ new: record.new.items, old: record.old?.items },

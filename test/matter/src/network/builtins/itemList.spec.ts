@@ -427,6 +427,73 @@ describe("createItemListSerializer", () => {
 		expect(fresh.items[0]!.guid).toBe(1);
 	});
 
+	it("should send a full item list when an entity id is reused without a prior removal", () => {
+		expect.assertions(6);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1, "guid-2": 2 });
+		const serializer = createItemListSerializer<TestComponent, TestPayload>(undefined, reader);
+		const viewer = 40 as never;
+		const entityA = 503 as never;
+		const entityB = 504 as never;
+
+		const entityAItems = () => [makeItem({ damage: 10, maxDurability: 100 }, 1, "guid-1")];
+		const entityBItems = () => [makeItem({ damage: 20, maxDurability: 100 }, 1, "guid-2")];
+
+		const aInitial = serializer(
+			{ new: TestListComponent({ items: entityAItems() }) },
+			viewer,
+			entityA,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(aInitial.items.size()).toBe(1);
+
+		const bInitial = serializer(
+			{ new: TestListComponent({ items: entityBItems() }) },
+			viewer,
+			entityB,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(bInitial.items.size()).toBe(1);
+
+		// A fresh entity lifetime reuses the same viewer/entity key without a removal record.
+		const reused = serializer(
+			{ new: TestListComponent({ items: entityAItems() }) },
+			viewer,
+			entityA,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(reused.items.size()).toBe(1);
+		expect(reused.items[0]!.guid).toBe(1);
+
+		const bDelta = serializer(
+			{
+				new: TestListComponent({
+					items: [makeItem({ damage: 21, maxDurability: 100 }, 1, "guid-2")],
+				}),
+				old: TestListComponent({ items: entityBItems() }),
+			},
+			viewer,
+			entityB,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(bDelta.items.size()).toBe(1);
+
+		const decoded = swordSerdes.deserialize({
+			blobs: (bDelta.items[0] as { blobs?: Array<defined> }).blobs,
+			buf: (bDelta.items[0] as { buf?: buffer }).buf,
+		}) as Partial<TestData>;
+
+		expect(decoded).toEqual({ damage: 21 });
+	});
+
 	it("should isolate replication state between distinct entity IDs", () => {
 		expect.assertions(2);
 
