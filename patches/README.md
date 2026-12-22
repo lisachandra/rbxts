@@ -8,7 +8,7 @@ pnpm applies them with `git apply`, so the rationale lives here rather than insi
 - Matching is controlled by the `patchedDependencies` key, not by the filename. Unversioned keys
   apply to whatever version the catalog resolves; a stale patch then fails `pnpm install` loudly.
   Exact-version keys (`@lisachandra/constant@0.3.0`, `@rbxts/tether@1.4.17`, `@rbxts/sift@0.0.11`,
-  and the four `@rbxts-js/*@3.16.0-ts.1` entries) stop matching when the dependency moves, so their
+  and the four `3.16.0-ts.1` entries) stop matching when the dependency moves, so their
   patch is silently dropped with no install error. A version in a filename alone does not pin
   matching (see `@rbxts/compiler-types`). Check the failing hunk or new version before widening
   context or re-pinning.
@@ -92,7 +92,7 @@ capture or `SignalBehavior`.
 
 ## `@rbxts__jest-globals@3.16.0-ts.1.patch`
 
-Upstream: `@rbxts-js/jest-globals` (exact-version-pinned key `3.16.0-ts.1`).
+Upstream: `@rbxts/jest-globals` (exact-version-pinned key `3.16.0-ts.1`).
 
 1. Parameterizes `Mock`, `SpyInstance`, `MockInstance`, and `MockContext` by the mocked function
    type rather than a `(T, Y)` pair; `jest.fn` accepts a function-type generic and `spyOn` preserves
@@ -102,7 +102,7 @@ Upstream: `@rbxts-js/jest-globals` (exact-version-pinned key `3.16.0-ts.1`).
 
 **Invariant:** Callback and method mocks/spies typecheck with the correct `this` and argument tuple
 recorded at runtime. Without the patch, method mocks and recorded call shapes fail typechecking.
-**Re-validate when:** bumping the pinned `@rbxts-js/jest-globals` version or changing TypeScript or
+**Re-validate when:** bumping the pinned `@rbxts/jest-globals` version or changing TypeScript or
 the mock API.
 
 ## `@rbxts__compiler-types@3.0.0-types.0.patch`
