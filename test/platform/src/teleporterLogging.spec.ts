@@ -1,0 +1,63 @@
+import {
+	configureTeleport,
+	configureTeleportSecret,
+	isValidTeleport,
+	signTeleportData,
+} from "@lisachandra/platform/teleporter";
+import { afterAll, beforeEach, describe, expect, it } from "@rbxts/jest-globals";
+import Log, { Logger, LogLevel } from "@rbxts/log";
+import type { ILogEventSink, LogEvent } from "@rbxts/log/Core";
+
+const SECRET = "platform-teleporter-logging-secret";
+const events = new Array<LogEvent>();
+const recordingSink: ILogEventSink = {
+	Emit(message) {
+		events.push(message);
+	},
+};
+const originalLogger = Log.Default();
+
+function fakePlayer(teleportData: unknown, userId = 123): Player {
+	return {
+		GetJoinData: () => ({ TeleportData: teleportData }),
+		UserId: userId,
+	} as unknown as Player;
+}
+
+function now(): number {
+	return os.time(os.date("!*t"));
+}
+
+describe("teleporter invalid-verification warnings", () => {
+	beforeEach(() => {
+		configureTeleport({ expiration: 300 });
+		configureTeleportSecret(SECRET);
+		events.clear();
+		Log.SetLogger(Logger.configure().WriteTo(recordingSink).Create());
+	});
+
+	afterAll(() => {
+		Log.SetLogger(originalLogger);
+	});
+
+	it("should warn with structured fields for an unexpired token with an invalid hash", () => {
+		expect.assertions(9);
+
+		const token = signTeleportData({ fromLobby: true, target: "Arena" }, now());
+		const tampered = { ...token, target: "Vault" };
+		const result = isValidTeleport(fakePlayer(tampered, 123));
+
+		expect(result.success).toBe(false);
+		expect(result.unexpired).toBe(true);
+		expect(result.validHash).toBe(false);
+		expect(events).toHaveLength(1);
+
+		const warning = events[0]!;
+
+		expect(warning.Level).toBe(LogLevel.Warning);
+		expect(warning.UserId).toBe(123);
+		expect(warning.ValidData).toBe(true);
+		expect(warning.ValidHash).toBe(false);
+		expect(warning.Unexpired).toBe(true);
+	});
+});

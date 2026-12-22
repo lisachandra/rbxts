@@ -242,12 +242,19 @@ export function serializeTeleportData(data: TeleportPayload): TeleportOptions {
 	return options;
 }
 
-/* Logs invalid teleports. */
+/**
+ * Logs a failed teleport verification with its field-level checks.
+ *
+ * @remarks
+ *   Skips only when the overall verification succeeded. A passed sub-check does not make a failed
+ *   token valid: tampered tokens have `unexpired = true`, while expired or future-skewed tokens
+ *   have `validHash = true`, and either failure must stay visible to operators.
+ */
 function logInvalidTeleport(
 	{ format, success, unexpired, validData, validHash }: TeleportVerification,
 	userId: number,
 ): void {
-	if (success || validHash === true || unexpired === true) {
+	if (success) {
 		return;
 	}
 
