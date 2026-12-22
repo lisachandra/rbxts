@@ -17,6 +17,8 @@ import createSerializer, { type u16 } from "@rbxts/serio";
 
 const inheritedSerdes = createSerializer<{ damage?: u16 }>();
 const privateSerdes = createSerializer<{ damage?: u16; durability?: u16; secret?: u16 }>();
+const nestedAncestorPrivateKeys = ["secret"];
+const nestedChildPrivateKeys = ["durability"];
 const missingSerdesPath = ["MissingSerdes", "Leaf"] as unknown as ValidItemPath;
 const inheritedSerdesPath = ["InheritedSerdes", "Leaf"] as unknown as ValidItemPath;
 const categoryPrivatePath = ["PrivateCategoryRoot", "Blades", "Dagger"] as unknown as ValidItemPath;
@@ -90,7 +92,7 @@ defineItems({
 				children: {
 					Charm: {
 						defaultData: { damage: 10, durability: 100, secret: 42 },
-						privateKeys: ["durability"],
+						privateKeys: nestedChildPrivateKeys,
 						serdes: privateSerdes as never,
 					},
 					Talisman: {
@@ -98,7 +100,7 @@ defineItems({
 						serdes: privateSerdes as never,
 					},
 				},
-				privateKeys: ["secret"],
+				privateKeys: nestedAncestorPrivateKeys,
 			},
 		},
 	},
@@ -275,7 +277,7 @@ describe("item replication private keys", () => {
 	});
 
 	it("should inherit ancestor private keys without mutating privateDefinitions entries", () => {
-		expect.assertions(1);
+		expect.assertions(3);
 
 		const reader = new InMemoryCodecStateReader({ "guid-1": 1, "guid-2": 2 });
 		serializeList(
@@ -288,6 +290,8 @@ describe("item replication private keys", () => {
 		);
 
 		expect(decodePrivatePayload(sibling.items[0]!)).toEqual({ damage: 7, durability: 70 });
+		expect(nestedAncestorPrivateKeys).toEqual(["secret"]);
+		expect(nestedChildPrivateKeys).toEqual(["durability"]);
 	});
 
 	it("should round-trip public data and omit private keys from the deserialized client item", () => {
