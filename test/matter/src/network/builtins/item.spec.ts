@@ -7,7 +7,10 @@ import {
 import type { Item } from "@lisachandra/matter/components";
 import { defineItems } from "@lisachandra/matter/items";
 import type { ValidItemPath } from "@lisachandra/matter/items";
-import { getNumericItemIdFromId } from "@lisachandra/matter/utils/item/lookup";
+import {
+	getItemIdFromNumericId,
+	getNumericItemIdFromId,
+} from "@lisachandra/matter/utils/item/lookup";
 import { describe, expect, it } from "@rbxts/jest-globals";
 import { component } from "@rbxts/matter";
 import createSerializer, { type u16 } from "@rbxts/serio";
@@ -120,6 +123,22 @@ describe("item replication serdes lookup", () => {
 
 		expect(() => serializeList([makeItem(unknownPath, { weight: 1 })], reader)).toThrow(
 			"Numeric itemId is nil",
+		);
+	});
+
+	it("should halt with a replicated-ID error when deserializing a payload with an unknown numeric item id", () => {
+		expect.assertions(1);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const encoded = serializeList([makeItem(inheritedSerdesPath, { damage: 1 })], reader)
+			.items[0]!;
+		let unknownId = 65535;
+		while (getItemIdFromNumericId(unknownId) !== undefined) {
+			unknownId -= 1;
+		}
+
+		expect(() => deserializeList([{ ...encoded, id: unknownId }], reader)).toThrow(
+			"Replicated ID for Item is nil",
 		);
 	});
 });
