@@ -45,9 +45,19 @@
 			"name": "matter-hooks",
 			"notes": "Order 111 -> 115 is serialization only; both touch packages/matter hooks but different files (hooks/useDocument.ts and hooks/useThrottle.ts). Neither file is changed by the unlanded matter-item-seam integration, and this batch touches no item/network/system file, so it can run as a parallel lane beside matter-item-seam. No overlap with matter-replication or coverage-floor-followup.",
 			"title": "matter: document and throttle hook cleanup"
+		},
+		{
+			"issues": [
+				"116",
+				"117",
+				"118"
+			],
+			"name": "platform-fixes",
+			"notes": "Order 116 -> 117 -> 118 serializes same-file edits. #116 and #117 both touch packages/platform/src/teleporter.ts, so #116 (failure handling/retry) runs before #117 (invalid-token logging) to avoid overlap. #118 touches centurion/utility.ts only. No package file overlaps with matter-* batches, ui-fixes, react-router-history, react-template-studio-watch, or coverage-floor-followup.",
+			"title": "platform: teleport failure handling and list types"
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-22T11:38:19.444Z",
+	"updatedAt": "2026-12-22T11:38:36.719Z",
 	"version": 3
 }
