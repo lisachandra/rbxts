@@ -343,6 +343,37 @@ describe("useDocument", () => {
 		expect(useDocument(healthy, 19, player).document).toBeDefined();
 	});
 
+	it("should ignore a call from a departed player session", async () => {
+		expect.assertions(5);
+
+		const kicks = new Array<string>();
+		const { store: failingStore } = createTestStore();
+		const failing = failingStore as unknown as dataforge.Store<CollectionData>;
+		const present = createMockPlayer("Player_22", kicks);
+		failingStore.close();
+
+		for (let round = 0; round < 2; round++) {
+			useDocument(failing, 22, present);
+			await drainFailure();
+		}
+
+		expect(kicks.size()).toBe(0);
+
+		const departed = createMockPlayer("Player_22", kicks);
+		departed.Parent = undefined as never;
+
+		const stale = useDocument(failing, 22, departed);
+
+		expect(stale.document).toBeUndefined();
+		expect(store.documents.Player_22).toBeUndefined();
+
+		useDocument(failing, 22, present);
+		await drainFailure();
+
+		expect(kicks.size()).toBe(1);
+		expect(store.documents.Player_22).toBeUndefined();
+	});
+
 	it("should start a new no-player load sequence after exhausting its attempt budget", async () => {
 		expect.assertions(7);
 

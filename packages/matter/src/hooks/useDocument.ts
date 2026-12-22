@@ -61,8 +61,9 @@ function releaseAttemptBudget(discriminator: string, budget: LoadAttemptBudget):
  *   only a successful load leaves a profile behind. Retries are bounded at three attempts per load
  *   generation; after that the hook stops touching the store and a caller that supplied a `player`
  *   is kicked rather than left waiting. A new `Player` instance for the same discriminator starts a
- *   fresh budget, a failure that settles after its player left is discarded, and the no-player
- *   overload releases its exhausted budget so a later call can retry after a transient failure.
+ *   fresh budget, a call whose player has already left is ignored without touching the store or
+ *   budget, a failure that settles after its player left is discarded, and the no-player overload
+ *   releases its exhausted budget so a later call can retry after a transient failure.
  * @param dataStore - The Dataforge store to load profiles from.
  * @param userId - The userId of the player.
  * @param player - The Player instance (optional). When present it supplies the name for logging and
@@ -79,6 +80,14 @@ export function useDocument(
 ): { discriminator: string; document?: Profile<CollectionData> } {
 	const name = player ? player.Name : `${userId}`;
 	const discriminator = `Player_${userId}`;
+
+	/*
+	 * A player whose session has ended must not start or reuse a load for a later session on the
+	 * same discriminator; a load already in flight clears itself when it settles.
+	 */
+	if (player !== undefined && !player.Parent) {
+		return { discriminator, document: undefined };
+	}
 
 	if (!(discriminator in store.documents)) {
 		const budget = getAttemptBudget(discriminator, player);
