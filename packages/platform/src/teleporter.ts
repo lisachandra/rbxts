@@ -287,7 +287,7 @@ export interface TeleportInitClassification {
 	/** Which configured delay applies before retrying; present only for retryable results. */
 	delay?: "flood_delay" | "retry_delay";
 	/** Outcome family: retryable, terminal expected, or unexpected. */
-	kind: "retryable" | "terminal" | "unexpected";
+	kind: "terminal" | "retryable" | "unexpected";
 }
 
 /**
@@ -365,7 +365,8 @@ export interface TeleportInitRetryPolicy {
  * @remarks
  *   Pure so the retry policy can be checked without a live `TeleportService` or scheduler.
  *   `Flooded` and `Failure` use the configured `flood_delay` and `retry_delay`; terminal and
- *   unexpected outcomes stop without retrying.
+ *   unexpected outcomes stop without retrying, and retryable results stop once `state.retries`
+ *   reaches the configured `attempts` bound.
  * @param result - The result reported by `TeleportService.TeleportInitFailed`.
  * @param state - Retry state for the same player and target place.
  * @param policy - Configured retry limits and delays.
@@ -373,12 +374,16 @@ export interface TeleportInitRetryPolicy {
  */
 export function decideTeleportInitRetry(
 	result: Enum.TeleportResult,
-	_state: TeleportInitRetryState,
+	state: TeleportInitRetryState,
 	policy: TeleportInitRetryPolicy,
 ): TeleportInitRetryDecision {
 	const classification = classifyTeleportInitResult(result);
 	if (classification.kind !== "retryable") {
 		return { action: "stop", reason: classification.kind };
+	}
+
+	if (state.retries >= policy.attempts) {
+		return { action: "stop", reason: "attempts-exhausted" };
 	}
 
 	return {

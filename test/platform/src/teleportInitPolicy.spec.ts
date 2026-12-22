@@ -86,4 +86,26 @@ describe("decideTeleportInitRetry", () => {
 			),
 		).toEqual({ action: "stop", reason: "unexpected" });
 	});
+
+	it("should stop retrying once the configured attempt bound is reached", () => {
+		expect.assertions(5);
+
+		const nearLimit = { pending: false, playerPresent: true, retries: 2 };
+		const atLimit = { pending: false, playerPresent: true, retries: 3 };
+
+		for (const result of [Enum.TeleportResult.Flooded, Enum.TeleportResult.Failure]) {
+			expect(decideTeleportInitRetry(result, nearLimit, POLICY).action).toBe("retry");
+			expect(decideTeleportInitRetry(result, atLimit, POLICY)).toEqual({
+				action: "stop",
+				reason: "attempts-exhausted",
+			});
+		}
+
+		expect(
+			decideTeleportInitRetry(Enum.TeleportResult.Flooded, FRESH_STATE, {
+				...POLICY,
+				attempts: 0,
+			}),
+		).toEqual({ action: "stop", reason: "attempts-exhausted" });
+	});
 });
