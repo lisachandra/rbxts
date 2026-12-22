@@ -195,12 +195,13 @@ interface ItemRequest {
 }
 
 function resolveItemRequest(
+	world: World,
 	player: Player,
 	flippedItemGUIDMap: Record<string, string>,
 	numericGuid: number,
 ): N<ItemRequest> {
 	const entityId = player.GetAttribute<AnyEntity>("serverEntityId");
-	if (entityId === undefined) {
+	if (entityId === undefined || !world.contains(entityId)) {
 		Log.Debug("[itemManager] rejected item packet: player entity is unavailable");
 		return undefined;
 	}
@@ -221,7 +222,7 @@ function handleMoveItemPacket(
 		return newItemPointers;
 	}
 
-	const request = resolveItemRequest(player, flippedItemGUIDMap, data.guid);
+	const request = resolveItemRequest(world, player, flippedItemGUIDMap, data.guid);
 	if (request === undefined) {
 		return newItemPointers;
 	}
@@ -250,7 +251,7 @@ function handleDropItemPacket(
 		return newItemPointers;
 	}
 
-	const request = resolveItemRequest(player, flippedItemGUIDMap, data.guid);
+	const request = resolveItemRequest(world, player, flippedItemGUIDMap, data.guid);
 	if (request === undefined) {
 		return newItemPointers;
 	}
