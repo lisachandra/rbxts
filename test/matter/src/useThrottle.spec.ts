@@ -81,4 +81,65 @@ describe("useThrottle", () => {
 
 		expect(results).toEqual([false, false]);
 	});
+
+	it("should answer false on the first call", () => {
+		expect.assertions(1);
+
+		const { disconnect, fire, loop } = harness();
+		const results = new Array<boolean>();
+
+		loop.scheduleSystem(() => {
+			results.push(useThrottle(SECONDS, "first"));
+		});
+
+		fire();
+		disconnect();
+
+		expect(results).toEqual([false]);
+	});
+
+	it("should answer true once the interval has elapsed since the last true", async () => {
+		expect.assertions(4);
+
+		const { disconnect, fire, loop } = harness();
+		const results = new Array<boolean>();
+		let active = true;
+
+		loop.scheduleSystem(() => {
+			if (!active) {
+				return;
+			}
+
+			results.push(useThrottle(SECONDS, "interval"));
+		});
+
+		const startedAt = os.clock();
+		fire();
+
+		expect(results).toEqual([false]);
+
+		// Advance the clock without running the hook; with no frames, cleanup does not run either.
+		active = false;
+		await waitUntil(startedAt + SECONDS + MARGIN);
+
+		active = true;
+		const reopenedAt = os.clock();
+		fire();
+
+		expect(results).toEqual([false, true]);
+
+		// Immediately after a true, the next call stays throttled.
+		fire();
+
+		expect(results).toEqual([false, true, false]);
+
+		active = false;
+		await waitUntil(reopenedAt + SECONDS + MARGIN);
+
+		active = true;
+		fire();
+		disconnect();
+
+		expect(results).toEqual([false, true, false, true]);
+	});
 });
