@@ -87,6 +87,17 @@ function moveItemTo(
 	const { container: location, entityId: pointerEntityId, item } = held;
 	const arrival = destination ? "Inventory" : "Hotbar";
 
+	const destinationContainer =
+		arrival === "Inventory"
+			? world.get(entityId, Components.Inventory)
+			: world.get(entityId, Components.Hotbar);
+	if (destinationContainer === undefined) {
+		Log.Debug(
+			`[itemManager] rejected MoveItem for guid ${guid}: the player entity has no ${arrival}`,
+		);
+		return;
+	}
+
 	if (arrival === location || (arrival === "Hotbar" && !getItemTool(item.id))) {
 		return;
 	}

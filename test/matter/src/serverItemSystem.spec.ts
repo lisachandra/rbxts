@@ -649,4 +649,40 @@ describe("server item system packet guards", () => {
 
 		cleanupGuard(setup);
 	});
+
+	it("should ignore item packets when the actor entity has no item containers", () => {
+		expect.assertions(7);
+
+		const setup = createGuardEnvironment({ "g-ground": 7 });
+		const actor = setup.harness.world.spawn() as AnyEntity;
+		setup.rig.attributes.set("serverEntityId", actor);
+		setup.harness.world.commitCommands();
+		setup.harness.fire();
+
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, setup.rig.player, {
+			destination: true,
+			guid: 7,
+		});
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, setup.rig.player, {
+			destination: false,
+			guid: 7,
+		});
+		setup.harness.messaging.dispatch("server", Message.DropItem, setup.rig.player, {
+			amount: 1,
+			guid: 7,
+		});
+		setup.harness.fire();
+
+		const groundComponent = setup.harness.world.get(setup.ground, Components.Items);
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(setup.crate.state.itemPointers).toEqual({ "g-ground": `${setup.ground}` });
+		expect(groundComponent?.items.size()).toBe(1);
+		expect(groundComponent?.items[0]?.guid).toBe("g-ground");
+		expect(setup.harness.world.contains(actor)).toBe(true);
+		expect(setup.harness.world.get(actor, Components.Inventory)).toBeUndefined();
+		expect(setup.harness.world.get(actor, Components.Hotbar)).toBeUndefined();
+
+		cleanupGuard(setup, [actor]);
+	});
 });
