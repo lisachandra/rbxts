@@ -5,7 +5,7 @@ import Log from "@rbxts/log";
 import { None } from "@rbxts/sift";
 
 /**
- * Failed loads a discriminator gets before the hook stops trying and kicks its player.
+ * Failed loads a load generation gets before the hook stops trying and kicks its player.
  *
  * @remarks
  *   Private and non-tunable on purpose: it bounds a retry loop, it is not a gameplay knob, and a
@@ -22,8 +22,9 @@ const LOAD_ATTEMPT_LIMIT = 3;
  *   `waitForPlayerLoaded` polls once a second and a render loop can poll every frame, which would
  *   turn a DataStore outage into a load storm. A caller that supplies a `player` owns a budget per
  *   `Player` instance: a new instance for the same discriminator starts a fresh budget, so a player
- *   kicked after exhaustion can rejoin the same server and load. An omitted `player` shares the
- *   discriminator's budget across calls.
+ *   kicked after exhaustion can rejoin the same server and load. An omitted `player` has no session
+ *   to end, so an exhausted budget is released and the next call starts a fresh bounded sequence
+ *   instead of leaving the discriminator poisoned forever.
  */
 interface LoadAttemptBudget {
 	failures: number;
@@ -57,9 +58,11 @@ function releaseAttemptBudget(discriminator: string, budget: LoadAttemptBudget):
  *   A load is claimed synchronously by writing the `None` sentinel into `store.documents`, so
  *   concurrent callers share one load instead of starting their own. Every path that does not cache
  *   a profile clears the slot again: a leaver's abandoned load and a failed one both retry, and
- *   only a successful load leaves a profile behind. Retries are bounded at three attempts per
- *   discriminator; after that the hook stops touching the store and a caller that supplied a
- *   `player` is kicked rather than left waiting.
+ *   only a successful load leaves a profile behind. Retries are bounded at three attempts per load
+ *   generation; after that the hook stops touching the store and a caller that supplied a `player`
+ *   is kicked rather than left waiting. A new `Player` instance for the same discriminator starts a
+ *   fresh budget, a failure that settles after its player left is discarded, and the no-player
+ *   overload releases its exhausted budget so a later call can retry after a transient failure.
  * @param dataStore - The Dataforge store to load profiles from.
  * @param userId - The userId of the player.
  * @param player - The Player instance (optional). When present it supplies the name for logging and
@@ -167,7 +170,9 @@ export function useDocument(
 				if (exhausted) {
 					Log.Warn(`Giving up loading the document for Player: ${name}`);
 
-					if (player?.Parent) {
+					if (player === undefined) {
+						releaseAttemptBudget(discriminator, budget);
+					} else if (player.Parent) {
 						player.Kick("Document failed to load, please rejoin");
 					}
 				}

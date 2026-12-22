@@ -342,4 +342,27 @@ describe("useDocument", () => {
 		expect(await settle(scheduler, "Player_19")).toBe(true);
 		expect(useDocument(healthy, 19, player).document).toBeDefined();
 	});
+
+	it("should start a new no-player load sequence after exhausting its attempt budget", async () => {
+		expect.assertions(7);
+
+		const { store: failingStore } = createTestStore();
+		const failing = failingStore as unknown as dataforge.Store<CollectionData>;
+		failingStore.close();
+
+		for (let round = 0; round < 3; round++) {
+			expect(useDocument(failing, 20).document).toBeUndefined();
+			await drainFailure();
+		}
+
+		expect(store.documents.Player_20).toBeUndefined();
+
+		const { scheduler, store: healthyStore } = createTestStore();
+		const healthy = healthyStore as unknown as dataforge.Store<CollectionData>;
+		const recovered = useDocument(healthy, 20);
+
+		expect(recovered.document).toBeUndefined();
+		expect(await settle(scheduler, "Player_20")).toBe(true);
+		expect(useDocument(healthy, 20).document).toBeDefined();
+	});
 });
