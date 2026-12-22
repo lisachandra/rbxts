@@ -60,4 +60,24 @@ describe("teleporter invalid-verification warnings", () => {
 		expect(warning.ValidHash).toBe(false);
 		expect(warning.Unexpired).toBe(true);
 	});
+
+	it("should warn with structured fields for a validly signed expired token", () => {
+		expect.assertions(9);
+
+		const expired = signTeleportData({ fromLobby: true }, now() - 1000);
+		const result = isValidTeleport(fakePlayer(expired, 124));
+
+		expect(result.success).toBe(false);
+		expect(result.validHash).toBe(true);
+		expect(result.unexpired).toBe(false);
+		expect(events).toHaveLength(1);
+
+		const warning = events[0]!;
+
+		expect(warning.Level).toBe(LogLevel.Warning);
+		expect(warning.UserId).toBe(124);
+		expect(warning.ValidData).toBe(true);
+		expect(warning.ValidHash).toBe(true);
+		expect(warning.Unexpired).toBe(false);
+	});
 });
