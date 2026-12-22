@@ -168,5 +168,20 @@ describe("item state helpers", () => {
 
 			expect(findNearestItem(world, rockPath, gameObject)).toBeUndefined();
 		});
+
+		it("should skip a moved ground entity even when a later item matches", () => {
+			expect.assertions(1);
+
+			const gameObject = positionedModel(new Vector3(0, 0, 0));
+			world.spawn(
+				Components.Items({
+					items: [potion("g-potion"), rock("g-rock")],
+					model: positionedModel(new Vector3(5, 0, 0)),
+					moved: true,
+				}),
+			);
+
+			expect(findNearestItem(world, rockPath, gameObject)).toBeUndefined();
+		});
 	});
 });
