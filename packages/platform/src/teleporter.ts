@@ -434,16 +434,150 @@ export async function teleport(
 	return [true, result as TeleportAsyncResult];
 }
 
-TeleportService.TeleportInitFailed.Connect(
-	(player, teleportResult, errorMessage, targetPlaceId, teleportOptions) => {
-		if (teleportResult === Enum.TeleportResult.Flooded) {
-			task.wait(teleportConfig.flood_delay);
-		} else if (teleportResult === Enum.TeleportResult.Failure) {
-			task.wait(teleportConfig.retry_delay);
-		} else {
-			Log.Fatal(`Invalid teleport [${teleportResult.Name}]: ${errorMessage}`);
+interface TeleportInitRetryBudget {
+	pending: boolean;
+	retries: number;
+	session: Player;
+}
+
+/** Side effects the teleport-init failure handler delegates to the Roblox runtime. */
+export interface TeleportInitFailureEffects {
+	/** Performs one teleport request with no internal retry loop. */
+	attempt: (
+		placeId: number,
+		players: Array<Player>,
+		options?: TeleportOptions,
+	) => Promise<unknown>;
+	/** Runs `callback` after `delay` seconds on the scheduler. */
+	schedule: (delay: number, callback: () => void) => void;
+}
+
+/** The callback shape `TeleportService.TeleportInitFailed` delivers. */
+export type TeleportInitFailureHandler = (
+	player: Player,
+	teleportResult: Enum.TeleportResult,
+	errorMessage: string,
+	targetPlaceId: number,
+	teleportOptions: TeleportOptions,
+) => void;
+
+function initRetryKey(player: Player, placeId: number): string {
+	return `${player.UserId}:${placeId}`;
+}
+
+/**
+ * Creates the `TeleportInitFailed` handler and its per-player/place retry budgets.
+ *
+ * @remarks
+ *   Terminal and unexpected results warn and stop instead of halting. `Flooded`/`Failure` retries
+ *   are delayed by the configured policy and bounded per player and place; a pending timer blocks
+ *   stacked retries, and a departed player is never retried. Side effects are injected so the
+ *   handler can be driven without a live `TeleportService` or scheduler.
+ * @param effects - The single-attempt teleport and delay scheduler to use.
+ * @returns A listener matching the `TeleportInitFailed` signal signature.
+ */
+export function createTeleportInitFailureHandler(
+	effects: TeleportInitFailureEffects,
+): TeleportInitFailureHandler {
+	const budgets = new Map<string, TeleportInitRetryBudget>();
+
+	function getBudget(player: Player, placeId: number): TeleportInitRetryBudget {
+		const key = initRetryKey(player, placeId);
+		const current = budgets.get(key);
+		if (current !== undefined && current.session === player) {
+			return current;
 		}
 
-		teleport(targetPlaceId, [player], teleportOptions).catch(catcher());
-	},
-);
+		const budget: TeleportInitRetryBudget = { pending: false, retries: 0, session: player };
+		budgets.set(key, budget);
+		return budget;
+	}
+
+	function releaseBudget(key: string, budget: TeleportInitRetryBudget): void {
+		if (budgets.get(key) === budget) {
+			budgets.delete(key);
+		}
+	}
+
+	function clearBudget(player: Player, placeId: number): void {
+		const key = initRetryKey(player, placeId);
+		const current = budgets.get(key);
+		if (current !== undefined && current.session === player) {
+			budgets.delete(key);
+		}
+	}
+
+	return (player, teleportResult, errorMessage, targetPlaceId, teleportOptions) => {
+		const key = initRetryKey(player, targetPlaceId);
+		const budget = getBudget(player, targetPlaceId);
+		const decision = decideTeleportInitRetry(
+			teleportResult,
+			{
+				pending: budget.pending,
+				playerPresent: player.Parent !== undefined,
+				retries: budget.retries,
+			},
+			teleportConfig,
+		);
+
+		if (decision.action === "stop") {
+			switch (decision.reason) {
+				case "already-retrying": {
+					Log.Debug(
+						`Ignoring teleport failure [${teleportResult.Name}] for ${player.Name}: retry pending`,
+					);
+					break;
+				}
+				case "attempts-exhausted": {
+					Log.Warn(
+						`Giving up teleport [${teleportResult.Name}] for ${player.Name} to place ${targetPlaceId} after ${budget.retries}/${teleportConfig.attempts} retries: ${errorMessage}`,
+					);
+					break;
+				}
+				case "player-absent": {
+					Log.Debug(
+						`Not retrying teleport [${teleportResult.Name}] for departed player ${player.Name}`,
+					);
+					releaseBudget(key, budget);
+					break;
+				}
+				case "terminal":
+				case "unexpected": {
+					Log.Warn(
+						`Teleport init failed [${teleportResult.Name}] for ${player.Name} to place ${targetPlaceId}: ${errorMessage}`,
+					);
+					clearBudget(player, targetPlaceId);
+					break;
+				}
+			}
+
+			return;
+		}
+
+		budget.retries += 1;
+		budget.pending = true;
+
+		effects.schedule(decision.delay, () => {
+			budget.pending = false;
+
+			if (player.Parent === undefined) {
+				releaseBudget(key, budget);
+				return;
+			}
+
+			effects
+				.attempt(targetPlaceId, [player], teleportOptions)
+				.then(() => {
+					releaseBudget(key, budget);
+				})
+				.catch(catcher());
+		});
+	};
+}
+
+const teleportInitEffects: TeleportInitFailureEffects = {
+	attempt: teleportAsync,
+	schedule: task.delay,
+};
+
+TeleportService.TeleportInitFailed.Connect(createTeleportInitFailureHandler(teleportInitEffects));
