@@ -72,8 +72,8 @@ stamp)` mints a token without a `TeleportOptions` instance. Both exist because t
   import { assertGuardsReturnBoolean } from "@lisachandra/platform/centurion/testing";
 
   assertGuardsReturnBoolean(
-  	[{ command: "kick", guard: adminOrDeveloper, name: "adminOrDeveloper" }],
-  	context,
+    [{ command: "kick", guard: adminOrDeveloper, name: "adminOrDeveloper" }],
+    context,
   );
   ```
 
