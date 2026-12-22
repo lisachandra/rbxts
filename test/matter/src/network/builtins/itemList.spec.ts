@@ -21,12 +21,14 @@ import { Workspace } from "@rbxts/services";
  * This must happen before any codec logic runs, and must share the same module instance as the
  * codecs (achieved by importing `@lisachandra/matter/items`).
  */
+const swordSerdes = createSerializer<{ damage?: u16; maxDurability?: u16 }>();
+
 defineItems({
 	Weapon: {
 		children: {
 			Sword: {
 				defaultData: { damage: 10, maxDurability: 100 },
-				serdes: createSerializer<{ damage?: u16; maxDurability?: u16 }>() as never,
+				serdes: swordSerdes as never,
 			},
 		},
 		description: "Weapons category",
@@ -309,6 +311,74 @@ describe("createItemListSerializer", () => {
 
 		expect(bDelta.items.size()).toBe(1);
 		expect(bDelta.items[0]!.guid).toBe(2);
+	});
+
+	it("should send only the changed item's delta after an unchanged sibling survives a prior update", () => {
+		expect.assertions(6);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1, "guid-2": 2 });
+		const serializer = createItemListSerializer<TestComponent, TestPayload>(undefined, reader);
+		const viewer = 20 as never;
+		const entityId = 501 as never;
+
+		const initialItems = () => [
+			makeItem({ damage: 10, maxDurability: 100 }, 1, "guid-1"),
+			makeItem({ damage: 20, maxDurability: 100 }, 1, "guid-2"),
+		];
+
+		const initial = serializer(
+			{ new: TestListComponent({ items: initialItems() }) },
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(initial.items.size()).toBe(2);
+
+		const firstUpdateItems = () => [
+			makeItem({ damage: 11, maxDurability: 100 }, 1, "guid-1"),
+			makeItem({ damage: 20, maxDurability: 100 }, 1, "guid-2"),
+		];
+		const first = serializer(
+			{
+				new: TestListComponent({ items: firstUpdateItems() }),
+				old: TestListComponent({ items: initialItems() }),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(first.items.size()).toBe(1);
+		expect(first.items[0]!.guid).toBe(1);
+
+		const second = serializer(
+			{
+				new: TestListComponent({
+					items: [
+						makeItem({ damage: 11, maxDurability: 100 }, 1, "guid-1"),
+						makeItem({ damage: 21, maxDurability: 100 }, 1, "guid-2"),
+					],
+				}),
+				old: TestListComponent({ items: firstUpdateItems() }),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(second.items.size()).toBe(1);
+		expect(second.items[0]!.guid).toBe(2);
+
+		const decoded = swordSerdes.deserialize({
+			blobs: (second.items[0] as { blobs?: Array<defined> }).blobs,
+			buf: (second.items[0] as { buf?: buffer }).buf,
+		}) as Partial<TestData>;
+
+		expect(decoded).toEqual({ damage: 21 });
 	});
 
 	it("should isolate replication state between distinct entity IDs", () => {

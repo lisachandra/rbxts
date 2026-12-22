@@ -73,6 +73,34 @@ export function createItemListDeserializer<
 }
 
 /**
+ * Merges the items serialized during this call into the prior snapshot, retaining unchanged
+ * siblings and dropping items no longer present in `current`.
+ *
+ * @param previous - The items previously replicated to this viewer.
+ * @param current - The component's current item list.
+ * @param updated - Items serialized in the current call.
+ * @returns The next complete snapshot of items this viewer has received.
+ */
+function mergeSnapshot(
+	previous: Array<Item>,
+	current: Array<Item>,
+	updated: Array<Item>,
+): Array<Item> {
+	const merged = new Array<Item>();
+
+	for (const item of current) {
+		const snapshotItem =
+			updated.find((candidate) => candidate.guid === item.guid) ??
+			previous.find((candidate) => candidate.guid === item.guid);
+		if (snapshotItem !== undefined) {
+			merged.push(snapshotItem);
+		}
+	}
+
+	return merged;
+}
+
+/**
  * Builds a server-side serializer for an item-list component.
  *
  * @remarks
@@ -118,12 +146,17 @@ export function createItemListSerializer<
 	}
 
 	return (record, playerEntityId, componentEntityId) => {
-		const [items, newReplicatedItems] = itemsSerializer(
+		const previousSnapshot = getSnapshot(playerEntityId, componentEntityId);
+		const [items, updatedItems] = itemsSerializer(
 			{ new: record.new!.items, old: record.old?.items },
-			getSnapshot(playerEntityId, componentEntityId),
+			previousSnapshot,
 			reader,
 		);
-		setSnapshot(playerEntityId, componentEntityId, newReplicatedItems);
+		setSnapshot(
+			playerEntityId,
+			componentEntityId,
+			mergeSnapshot(previousSnapshot, record.new!.items, updatedItems),
+		);
 
 		const stateReader = reader ?? defaultStateReader;
 		const extras = buildExtras
