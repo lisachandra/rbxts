@@ -21,7 +21,8 @@
 				"123",
 				"125",
 				"126",
-				"127"
+				"127",
+				"128"
 			],
 			"name": "review-2026-12-22",
 			"notes": "One batch for all 17 findings from the scheduled 2026-12-22 /security-scan + /improve-codebase-architecture run. Order is a dependency and same-file serialization statement: item replication/internals first (#110 itemList.ts; #108 then #109 on item.ts; #113 itemManager.ts, #124 state.ts, #112 itemManager.ts; #114 toolManager.ts/hotbarManager.ts), then matter hooks (#111 useDocument.ts, #115 useThrottle.ts), platform (#116 then #117 on teleporter.ts, #118 centurion/utility.ts), UI (#119 virtualScroller.tsx, #120 useWorldToScreen.ts, #121 useComponentRecord.ts), react-router (#122 history.ts), and react-template (#123 index.ts). Gated --after matter-item-seam because #112, #113, #114, and #124 touch itemManager.ts/state.ts/hotbarManager.ts, which the unlanded matter-item-seam integration (PR #107) rewrites; the batch serializes all 17 members internally so no same-file conflict can occur within it. #102 is intentionally excluded and handled by the human.",
@@ -29,6 +30,6 @@
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-22T17:50:57.351Z",
+	"updatedAt": "2026-12-22T19:43:14.155Z",
 	"version": 3
 }
