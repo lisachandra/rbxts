@@ -111,4 +111,15 @@ describe("item replication serdes lookup", () => {
 
 		expect((deserialized.items[0]!.data as { damage?: number }).damage).toBe(7);
 	});
+
+	it("should halt with a numeric-id error when serializing an item with an unknown item path", () => {
+		expect.assertions(1);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const unknownPath = ["UnknownSerdes", "Leaf"] as unknown as ValidItemPath;
+
+		expect(() => serializeList([makeItem(unknownPath, { weight: 1 })], reader)).toThrow(
+			"Numeric itemId is nil",
+		);
+	});
 });
