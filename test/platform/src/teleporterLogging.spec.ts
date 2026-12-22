@@ -100,4 +100,22 @@ describe("teleporter invalid-verification warnings", () => {
 		expect(warning.ValidHash).toBe(true);
 		expect(warning.Unexpired).toBe(false);
 	});
+
+	it("should warn with its format reason for malformed teleport data", () => {
+		expect.assertions(8);
+
+		const result = isValidTeleport(fakePlayer({ hash: "abc" }, 126));
+
+		expect(result.success).toBe(false);
+		expect(result.validData).toBe(false);
+		expect(result.format).toBeDefined();
+		expect(events).toHaveLength(1);
+
+		const warning = events[0]!;
+
+		expect(warning.Level).toBe(LogLevel.Warning);
+		expect(warning.UserId).toBe(126);
+		expect(warning.ValidData).toBe(false);
+		expect(warning.Format).toBe(result.format);
+	});
 });
