@@ -36,6 +36,21 @@ describe("makeListableType", () => {
 		expect(list.transform([], executor)).toEqual(TransformResult.ok([]));
 	});
 
+	it("should return unique suggestions in order from a single input token", () => {
+		expect.assertions(1);
+
+		const list = makeListableType(
+			"unique",
+			singleType<string>(
+				"word",
+				(text) => TransformResult.ok(text),
+				() => ["Fire", "Ice"],
+			),
+		);
+
+		expect(list.suggestions!(["ember"], executor)).toEqual(["Fire", "Ice"]);
+	});
+
 	it("should combine and deduplicate suggestions, and answer empty without a source suggester", () => {
 		expect.assertions(2);
 
