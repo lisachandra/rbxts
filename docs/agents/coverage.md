@@ -10,27 +10,16 @@ floor and the per-lane floors only ratchet up.
 
 The floors are not the destination and are not a target. They are the promise that the measured
 number will not go down. Every lane measured for the first time on 2026-11-19 — the first run whose
-harness probed the mounted packages too — and each floor sits at that measurement:
+harness probed the mounted packages too — and each floor sits at that measurement.
 
-| Floor            | Value  | Lane                        |
-| ---------------- | ------ | --------------------------- |
-| `core`           | 26.86% | `test/core`                 |
-| `demo`           | 8.65%  | `test/demo`                 |
-| `matter`         | 25.48% | `test/matter`               |
-| `platform`       | 14.35% | `test/platform`             |
-| `react-router`   | 12.88% | `test/react-router`         |
-| `react-template` | 11.05% | `test/react-template`       |
-| `repository`     | 16.42% | every measured lane, folded |
-| `ui`             | 19.11% | `test/ui`                   |
+The current floor for every lane, and for `repository`, is the `FLOORS` table in
+`scripts/coveragePaths.mjs`. This document deliberately links to it instead of restating the
+numbers; the rationale for any floor move, including a lowered one, is recorded beside `FLOORS` in
+that module.
 
-The numbers in the table are the gate's own rounding (`percentOf`), not Istanbul's: Istanbul floors
-its two decimals and can sit a hundredth below what `pnpm coverage` prints, and a floor set from
-Istanbul's figure would read one hundredth below the measurement it was cut from.
-
-`matter` and `repository` rose when the `#75`–`#77` fixes landed. `platform` and `ui` each fell a
-hundredth in the same commit, because both mount `@lisachandra/matter` and `hooks/useDocument.ts`
-grew to 45 lines inside their denominators; the argument for accepting the two lower floors is
-recorded beside the table in `scripts/coveragePaths.mjs`, where a lower floor has to be argued.
+A floor uses the gate's own rounding (`percentOf`), not Istanbul's: Istanbul floors its two decimals
+and can sit a hundredth below what `pnpm coverage` prints, and a floor set from Istanbul's figure
+would read one hundredth below the measurement it was cut from.
 
 ## How To Read The Number
 
@@ -56,11 +45,11 @@ A lane is **measured** when it wrote `test/<lane>/coverage/coverage-summary.json
 only evidence: `collectCoverage: true` in a config, a `default.project.json`, and a non-empty spec
 directory all appeared in six lanes that once emitted no summary at all.
 
-An **unmeasured** lane is reported by name with its reason and contributes nothing to the fold. It is
-never counted as `0%` — that would both understate the repository and hide the harness defect behind
-a number that looks like a test gap. The reasons table (`UNMEASURED_REASONS` in
-`scripts/coveragePaths.mjs`) is exceptions-only and empty today: every lane measures, so a lane with
-no summary has no known cause and fails its floor instead.
+An **unmeasured** lane is reported by name with the reason `no coverage summary was written` and
+contributes nothing to the fold. It is never counted as `0%` — that would both understate the
+repository and hide the harness defect behind a number that looks like a test gap. There is no
+exception table: every lane measures, so a lane with no summary has no known cause and fails its
+floor instead.
 
 The seven lanes, as measured on 2026-11-19:
 
@@ -97,9 +86,9 @@ Floors move up when the measurement does, never down.
 
 - A floor below the measurement is a regression budget nobody asked for.
 - A floor above it fails immediately, so it cannot be the first rung.
-- When a change raises a measured lane, raise that lane's floor in the same commit. The spec
-  `the committed policy` in `scripts/coveragePaths.test.mjs` pins the values and has to be updated
-  with them.
+- When a change raises a measured lane, raise that lane's floor in the same commit. The value lives
+  only in `FLOORS` in `scripts/coveragePaths.mjs`; the spec pins the lane set and the arithmetic,
+  not the values, so there is no second copy to update.
 - Lowering a floor requires an argument in the commit message. Changing the constant is not one.
 
 Adding an untested file lowers the percentage and fails the floor. That is intended pressure, and
@@ -133,12 +122,12 @@ is excluded by file extension and needs no config entry.
 
 ## Where The Numbers Live
 
-`scripts/coveragePaths.mjs` holds the floors, the exceptions table for unmeasured lanes, and the
-arithmetic. This document
-deliberately does not restate the arithmetic: a number stated in prose and a number enforced in code
-drift apart the moment either moves. The module answers every question the entry point asks, and its
-spec (`scripts/coveragePaths.test.mjs`) pins the fold, the rounding, the absence rule, and the floor
-table against the tree.
+`scripts/coveragePaths.mjs` holds `FLOORS`, the unmeasured-lane default reason, and the arithmetic.
+This document deliberately does not restate the arithmetic or floor values: a number stated in prose
+and a number enforced in code drift apart the moment either moves. The reasoning about which halves
+each lane measures stays here; the rationale for a floor move stays beside `FLOORS`. The module
+answers every question the entry point asks, and its spec (`scripts/coveragePaths.test.mjs`) pins
+the fold, the rounding, the absence rule, and the lane set of that one floor table against the tree.
 
 One suite sits outside the lanes and therefore outside the fold: `pnpm test:scripts` runs
 `scripts/*.test.mjs` under `node --test` (the recursive package run never reaches them). It writes no

@@ -12,14 +12,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 
-import {
-	checkFloors,
-	FLOORS,
-	foldSummaries,
-	partitionLanes,
-	percentOf,
-	UNMEASURED_REASONS,
-} from "./coveragePaths.mjs";
+import * as coveragePaths from "./coveragePaths.mjs";
+
+const { checkFloors, FLOORS, foldSummaries, partitionLanes, percentOf } = coveragePaths;
 
 /** A summary in the shape `json-summary` writes, with only the row the policy reads. */
 function summary(covered, total) {
@@ -91,24 +86,18 @@ describe("partitionLanes", () => {
 		);
 	});
 
-	test("should give every unmeasured lane a reason, including one nobody anticipated", () => {
-		const { unmeasured } = partitionLanes([
+	test("should give every unmeasured lane the built-in reason and expose no reason table", () => {
+		const { measured, unmeasured } = partitionLanes([
 			{ lane: "core", summary: undefined },
 			{ lane: "brand-new", summary: undefined },
 		]);
 
-		for (const entry of unmeasured) {
-			assert.ok(
-				typeof entry.reason === "string" && entry.reason.length > 0,
-				`${entry.lane} must say why it could not report`,
-			);
-		}
-
-		assert.match(
-			unmeasured.find((entry) => entry.lane === "brand-new").reason,
-			/no coverage summary was written/u,
-			"a lane the table does not know still gets a truthful reason",
-		);
+		assert.deepEqual(measured, []);
+		assert.deepEqual(unmeasured, [
+			{ lane: "brand-new", reason: "no coverage summary was written" },
+			{ lane: "core", reason: "no coverage summary was written" },
+		]);
+		assert.equal("UNMEASURED_REASONS" in coveragePaths, false);
 	});
 });
 
@@ -175,34 +164,50 @@ describe("checkFloors", () => {
 });
 
 describe("the committed policy", () => {
-	test("should hold every floor at the measured level, never below it", () => {
-		/*
-		 * A floor below the measurement is a regression budget nobody asked for. These are the
-		 * numbers `pnpm coverage` printed for the 2026-11-19 run — the first that probed the
-		 * mounted packages too — so each lane's floor is its own measurement, and `repository` is
-		 * the fold. A floor that moves down has to argue for it here rather than merely change the
-		 * constant.
-		 *
-		 * `matter` and `repository` rose when `#76`'s fix landed; `platform` and `ui` fell a
-		 * hundredth because they mount `@lisachandra/matter` and `hooks/useDocument.ts` grew inside
-		 * their denominators. `FLOORS` carries the argument for the two that fell.
-		 */
-		assert.equal(FLOORS.get("core"), 26.86);
-		assert.equal(FLOORS.get("demo"), 8.65);
-		assert.equal(FLOORS.get("matter"), 25.48);
-		assert.equal(FLOORS.get("platform"), 14.35);
-		assert.equal(FLOORS.get("react-router"), 12.88);
-		assert.equal(FLOORS.get("react-template"), 11.05);
-		assert.equal(FLOORS.get("repository"), 16.42);
-		assert.equal(FLOORS.get("ui"), 19.11);
+	test("should floor every lane under test/ and the repository from the one table", () => {
+		const testRoot = path.join(import.meta.dirname, "..", "test");
+		const lanes = fs
+			.readdirSync(testRoot, { withFileTypes: true })
+			.filter((entry) => entry.isDirectory())
+			.map((entry) => entry.name)
+			.sort();
+
+		assert.equal(FLOORS.has("repository"), true);
+		const laneFloors = [...FLOORS.keys()]
+			.filter((lane) => lane !== "repository")
+			.sort();
+		assert.deepEqual(laneFloors, lanes);
+	});
+
+	test("should link the policy document to FLOORS rather than restating floor values", () => {
+		const document_ = fs.readFileSync(
+			new URL("../docs/agents/coverage.md", import.meta.url),
+			"utf8",
+		);
+		assert.match(document_, /scripts\/coveragePaths\.mjs/u);
+		assert.match(document_, /FLOORS/u);
+		assert.doesNotMatch(
+			document_,
+			/^\|\s*`[^`]+`\s*\|\s*\d+(?:\.\d+)?%\s*\|/mu,
+			"the floor table belongs only in scripts/coveragePaths.mjs",
+		);
+	});
+
+	test("should document the built-in unmeasured reason with no reason table", () => {
+		const document_ = fs.readFileSync(
+			new URL("../docs/agents/coverage.md", import.meta.url),
+			"utf8",
+		);
+		assert.match(document_, /## Measured Versus Unmeasured/u);
+		assert.match(document_, /no coverage summary was written/u);
+		assert.doesNotMatch(document_, /UNMEASURED_REASONS/u);
 	});
 
 	test("should floor every lane the repository has, so a new one cannot arrive unclassified", () => {
 		/*
-		 * The default is now that a lane reports and holds a floor; the exception is a row in
-		 * UNMEASURED_REASONS. This pins the pair of tables against the tree: adding `test/foo`
-		 * without deciding — a floor at its measured level, or a stated reason it cannot report —
-		 * fails here, rather than `test/foo` sitting outside the promise the floors make.
+		 * The default is now that every lane reports and holds a floor. This pins the table against
+		 * the tree: adding `test/foo` without deciding its floor fails here, rather than
+		 * `test/foo` sitting outside the promise the floors make.
 		 */
 		const testRoot = path.join(import.meta.dirname, "..", "test");
 		const lanes = fs
@@ -211,12 +216,12 @@ describe("the committed policy", () => {
 			.map((entry) => entry.name)
 			.sort();
 
-		const unclassified = lanes.filter((lane) => !FLOORS.has(lane) && !UNMEASURED_REASONS.has(lane));
+		const unclassified = lanes.filter((lane) => !FLOORS.has(lane));
 
 		assert.deepEqual(
 			unclassified,
 			[],
-			`every lane needs a floor or a row in UNMEASURED_REASONS; unclassified: ${unclassified.join(", ")}`,
+			`every lane needs a floor; unclassified: ${unclassified.join(", ")}`,
 		);
 	});
 });

@@ -11,22 +11,6 @@
  */
 
 /*
- * Why a lane cannot report, keyed by lane name — exceptions only.
- *
- * A lane is measured by the presence of its summary, never by this table: the report is the only
- * evidence that probes were actually placed, and the lanes once declared projects plus
- * `collectCoverage: true` while emitting nothing. This map supplies the sentence a human reads about
- * a lane with no summary; a lane listed here that starts reporting is treated as measured.
- *
- * The table is empty as of 2026-11-19. It began with six rows — every package lane shared one cause,
- * a `$path` mount that left the lane's instrumented frame, and `docs/agents/coverage.md` tells that
- * story — but the harness now instruments the mounted packages, so a missing summary has no known
- * cause left. A lane that stops reporting fails its floor in `checkFloors`; a new lane that cannot
- * report yet gets a row here, and the spec pins that choice against the tree.
- */
-export const UNMEASURED_REASONS = new Map();
-
-/*
  * Floors, cut from the measured level rather than from a target.
  *
  * Every lane measured on 2026-11-19, the first run that probed the mounted packages as well as the
@@ -196,7 +180,7 @@ export function partitionLanes(entries) {
 		if (entry.summary === undefined) {
 			unmeasured.push({
 				lane: entry.lane,
-				reason: UNMEASURED_REASONS.get(entry.lane) ?? "no coverage summary was written",
+				reason: "no coverage summary was written",
 			});
 		} else {
 			measured.push({ lane: entry.lane, summary: entry.summary });
