@@ -24,6 +24,11 @@ const categoryPublicPath = ["PrivateCategoryRoot", "Blades", "Axe"] as unknown a
 const leafPrivatePath = ["PrivateLeafPrivateRoot", "Tools", "Blade"] as unknown as ValidItemPath;
 const leafPublicPath = ["PrivateLeafPublicRoot", "Other", "Blade"] as unknown as ValidItemPath;
 const nestedPrivatePath = ["PrivateNestedRoot", "Container", "Charm"] as unknown as ValidItemPath;
+const nestedSiblingPath = [
+	"PrivateNestedRoot",
+	"Container",
+	"Talisman",
+] as unknown as ValidItemPath;
 
 defineItems({
 	InheritedSerdes: {
@@ -267,5 +272,21 @@ describe("item replication private keys", () => {
 		);
 
 		expect(decodePrivatePayload(payload.items[0]!)).toEqual({ damage: 10 });
+	});
+
+	it("should inherit ancestor private keys without mutating privateDefinitions entries", () => {
+		expect.assertions(1);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1, "guid-2": 2 });
+		serializeList(
+			[makeItem(nestedPrivatePath, { damage: 10, durability: 100, secret: 42 }, 1, "guid-1")],
+			reader,
+		);
+		const sibling = serializeList(
+			[makeItem(nestedSiblingPath, { damage: 7, durability: 70, secret: 9 }, 1, "guid-2")],
+			reader,
+		);
+
+		expect(decodePrivatePayload(sibling.items[0]!)).toEqual({ damage: 7, durability: 70 });
 	});
 });
