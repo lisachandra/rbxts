@@ -44,9 +44,16 @@ commit it verbatim.
 
 `.github/workflows/release.yaml` is manual (`workflow_dispatch`) and does the work:
 
-1. Validates `pnpm build`, then `pnpm test` when Open Cloud secrets are present.
-2. Counts `.changeset/*.md` — with none, it stops after validation.
-3. Runs `pnpm version`, commits `chore(release): version packages`, publishes with `pnpm release`
+1. Validates `pnpm build`, then runs `pnpm test` unless `skip_tests` is explicitly set to `true`
+   or Open Cloud secrets are unavailable.
+2. Counts `.changeset/*.md` — with none, it stops after build validation without requiring Open
+   Cloud secrets.
+3. If changesets exist and tests did not run because `skip_tests` is not true and
+   `ROBLOX_OPEN_CLOUD_API_KEY` is missing from the `ci` environment, it fails closed before
+   versioning or publishing, naming the missing secret and environment.
+4. `skip_tests: true` is the explicit escape hatch: it records the input on the run, skips tests,
+   and emits a warning that published packages are untested.
+5. Runs `pnpm version`, commits `chore(release): version packages`, publishes with `pnpm release`
    (which also runs `changeset tag`), and pushes with `--follow-tags`.
 
 ## Agent Behavior
