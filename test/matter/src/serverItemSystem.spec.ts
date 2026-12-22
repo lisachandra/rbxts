@@ -1,6 +1,7 @@
 import { store } from "@lisachandra/core/store";
 import { Message } from "@lisachandra/matter";
 import { Components } from "@lisachandra/matter/components";
+import type { Item } from "@lisachandra/matter/components";
 import { defineItems } from "@lisachandra/matter/items";
 import type { ValidItemPath } from "@lisachandra/matter/items";
 import { describe, expect, it } from "@rbxts/jest-globals";
@@ -8,7 +9,9 @@ import type { AnyEntity } from "@rbxts/matter";
 import { ReplicatedStorage, Workspace } from "@rbxts/services";
 
 import { createFakeRig, createFakeTool } from "./systemFixtures";
+import type { FakeRig } from "./systemFixtures";
 import { createCrate, createSystemHarness } from "./systemHarness";
+import type { CrateHarness, SystemHarness } from "./systemHarness";
 
 const potionPath = ["Consumable", "Potion"] as unknown as ValidItemPath;
 const rockPath = ["Consumable", "Rock"] as unknown as ValidItemPath;
@@ -65,6 +68,66 @@ function installItemFixtures(): ItemFixtures {
 function destroyItemFixtures(fixtures: ItemFixtures): void {
 	fixtures.modelRoot.Destroy();
 	fixtures.toolRoot.Destroy();
+}
+
+interface DropSetup {
+	crate: CrateHarness;
+	entity: AnyEntity;
+	fixtures: ItemFixtures;
+	harness: SystemHarness;
+	rig: FakeRig;
+}
+
+function setUpDrop(items: Array<Item>, itemGUIDMap: Record<string, number>): DropSetup {
+	const fixtures = installItemFixtures();
+	const rig = createFakeRig();
+	rig.rootPart.CFrame = new CFrame(new Vector3(0, 5, 0));
+	const crate = createCrate({ itemGUIDMap, itemPointers: {} });
+	const harness = createSystemHarness({ crate, systemKey: "serverItemManager" });
+	const entity = harness.world.spawn(
+		Components.Profile({ janitor: {} as never, player: rig.player }),
+		Components.Inventory({ items }),
+		Components.Hotbar({ equipped: "", items: [], order: [] }),
+	) as AnyEntity;
+	rig.attributes.set("serverEntityId", entity);
+	harness.world.commitCommands();
+	harness.fire();
+
+	return { crate, entity, fixtures, harness, rig };
+}
+
+function dropItemPacket(setup: DropSetup, amount: number, numericGuid: number): void {
+	setup.harness.messaging.dispatch("server", Message.DropItem, setup.rig.player, {
+		amount,
+		guid: numericGuid,
+	});
+}
+
+function groundItems(setup: DropSetup): Array<{ entityId: AnyEntity; item: Item }> {
+	const result = new Array<{ entityId: AnyEntity; item: Item }>();
+	for (const [entityId, component] of setup.harness.world.query(Components.Items)) {
+		for (const item of component.items) {
+			result.push({ entityId, item });
+		}
+	}
+
+	return result;
+}
+
+function cleanupDrop(setup: DropSetup): void {
+	const groundEntities = new Array<AnyEntity>();
+	for (const [entityId, component] of setup.harness.world.query(Components.Items)) {
+		component.model.Destroy();
+		groundEntities.push(entityId);
+	}
+
+	for (const entityId of groundEntities) {
+		setup.harness.world.despawn(entityId);
+	}
+
+	setup.harness.world.despawn(setup.entity);
+	setup.harness.close();
+	destroyItemFixtures(setup.fixtures);
 }
 
 describe("server item system", () => {
@@ -391,5 +454,36 @@ describe("server item system", () => {
 		store.world = previousWorld;
 		store.shared.update({ itemPointers: () => previousPointers });
 		destroyItemFixtures(fixtures);
+	});
+});
+
+describe("server item system drop pointers", () => {
+	it("should preserve the source pointer and map the split GUID to the spawned ground item when a stack is split", () => {
+		expect.assertions(6);
+
+		const setup = setUpDrop([potion("g-drop", 4), potion("g-keep", 2)], {
+			"g-drop": 1,
+			"g-keep": 2,
+		});
+		dropItemPacket(setup, 2, 1);
+		setup.harness.fire();
+
+		const ground = groundItems(setup);
+		const inventory = setup.harness.world.get(setup.entity, Components.Inventory)!;
+		const splitItem = ground[0]!.item;
+		const groundEntityId = ground[0]!.entityId;
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(ground.size()).toBe(1);
+		expect(splitItem.guid).never.toBe("g-drop");
+		expect(splitItem.amount).toBe(2);
+		expect(inventory.items.find((item) => item.guid === "g-drop")?.amount).toBe(2);
+		expect(setup.crate.state.itemPointers).toEqual({
+			"g-drop": `${setup.entity}_Inventory`,
+			"g-keep": `${setup.entity}_Inventory`,
+			[splitItem.guid]: `${groundEntityId}`,
+		});
+
+		cleanupDrop(setup);
 	});
 });

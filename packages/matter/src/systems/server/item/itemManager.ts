@@ -110,7 +110,12 @@ function moveItemTo(
 	return { ...itemPointers, [guid]: encodeItemPointer(entityId, arrival) };
 }
 
-/* Drops an item from the player's inventory or hotbar into the world. */
+/*
+ * Drops an item from the player's inventory or hotbar into the world. Keys the spawned pointer by
+ * the dropped item's GUID: a whole-stack drop reuses the requested GUID and overwrites its source
+ * pointer, while a split drop mints a fresh GUID for the removed portion and leaves the original
+ * GUID pointing at the remaining stack.
+ */
 function dropItem(
 	world: World,
 	entityId: AnyEntity,
@@ -133,7 +138,7 @@ function dropItem(
 	const cf = humanoid.RootPart!.CFrame.mul(new CFrame(0, 0, -1));
 
 	const spawnedEntityId = spawnItem(world, item, cf);
-	return { ...itemPointers, [guid]: encodeItemPointer(spawnedEntityId) };
+	return { ...itemPointers, [item.guid]: encodeItemPointer(spawnedEntityId) };
 }
 
 function handlePlayerToolEquip(profile: Components["Profile"], equippedTool: N<Tool>): void {
