@@ -33,6 +33,12 @@
 				}
 			}
 		},
+		"Workspace": {
+			"$className": "Workspace",
+			"Caches": {
+				"$className": "Folder"
+			}
+		},
 		"ServerScriptService": {
 			"$className": "ServerScriptService",
 			"$properties": {

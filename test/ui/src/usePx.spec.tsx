@@ -213,6 +213,46 @@ describe("usePx", () => {
 			unmount();
 		});
 
+		it("should build fetch descriptors with the default and custom scalers", () => {
+			expect.assertions(4);
+
+			function TestComponent() {
+				const [viewport] = React.useBinding(new Vector2(1920, 1080));
+				const px = usePx(viewport);
+
+				const defaultFetch = px.fetch();
+				const customFetch = px.fetch((value: number) => value + 1);
+				const namedFetch = px.fetch(undefined, "Visible");
+
+				expect(defaultFetch.properties).toEqual([]);
+				expect(customFetch.properties).toEqual([]);
+				expect(namedFetch.properties).toEqual(["Visible"]);
+				expect(px.fetch(undefined, "Name").properties).toEqual(["Name"]);
+
+				return <></>;
+			}
+
+			const { unmount } = render(<TestComponent />);
+			unmount();
+		});
+
+		it("should halt on an invalid UDim input", () => {
+			expect.assertions(2);
+
+			function TestComponent() {
+				const [viewport] = React.useBinding(new Vector2(1920, 1080));
+				const px = usePx(viewport);
+
+				expect(() => px.fromUDim("bad" as never)).toThrow();
+				expect(() => px.fromUDim2("bad" as never)).toThrow();
+
+				return <></>;
+			}
+
+			const { unmount } = render(<TestComponent />);
+			unmount();
+		});
+
 		it("should return a converter when given a scaling function", () => {
 			expect.assertions(2);
 

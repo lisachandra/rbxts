@@ -49,6 +49,15 @@
 				"Sound": {
 					"$className": "Folder"
 				}
+			},
+			"Characters": {
+				"$className": "Folder"
+			},
+			"Items": {
+				"$className": "Folder"
+			},
+			"Nodes": {
+				"$className": "Folder"
 			}
 		},
 		"ServerScriptService": {

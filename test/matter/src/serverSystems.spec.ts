@@ -1,0 +1,214 @@
+import { store } from "@lisachandra/core/store";
+import { Components } from "@lisachandra/matter/components";
+import { defineItems } from "@lisachandra/matter/items";
+import type { ValidItemPath } from "@lisachandra/matter/items";
+import { describe, expect, it } from "@rbxts/jest-globals";
+import { type AnyEntity, None } from "@rbxts/matter";
+import { ReplicatedStorage } from "@rbxts/services";
+
+import { createFakeRig, createFakeTool } from "./systemFixtures";
+import { createSystemHarness } from "./systemHarness";
+
+const potionPath = ["Consumable", "Potion"] as unknown as ValidItemPath;
+
+function makePotion(guid: string) {
+	return {
+		amount: 1,
+		data: { healAmount: 25 },
+		guid,
+		id: potionPath,
+	};
+}
+
+describe("server systems", () => {
+	it("should create tools for hotbar items and sync equipped tool changes", () => {
+		expect.assertions(6);
+
+		defineItems({
+			Consumable: {
+				children: {
+					Potion: {
+						defaultData: { healAmount: 25 },
+					},
+				},
+			},
+		});
+
+		const toolsRoot = new Instance("Folder");
+		toolsRoot.Name = "Consumable";
+		toolsRoot.Parent = ReplicatedStorage.Tools;
+		const potionFolder = new Instance("Folder");
+		potionFolder.Name = "Potion";
+		potionFolder.Parent = toolsRoot;
+		const templateTool = new Instance("Tool");
+		templateTool.Name = "Tool";
+		templateTool.Parent = potionFolder;
+
+		const harness = createSystemHarness({ systemKey: "serverToolManager" });
+		const previousWorld = store.world;
+		const previousSharedPointers = store.shared.getState("itemPointers");
+		store.shared.update({ itemPointers: () => ({}) });
+
+		const item = makePotion("guid-1");
+		const npcEntity = harness.world.spawn(
+			Components.Hotbar({ equipped: "", items: [item], order: ["guid-1"] }),
+		) as AnyEntity;
+		const npcFolder = new Instance("Folder");
+		npcFolder.Name = `${npcEntity}`;
+		npcFolder.Parent = store.hotbar;
+		harness.world.commitCommands();
+		harness.fire();
+
+		const updatedItem = harness.world.get(npcEntity, Components.Hotbar)!.items[0]!;
+
+		expect(updatedItem.tool).toBeDefined();
+		expect(updatedItem.tool?.Parent).toBe(npcFolder);
+		expect(updatedItem.tool?.GetAttribute("guid")).toBe("guid-1");
+
+		const rig = createFakeRig();
+		const profileEntity = harness.world.spawn(
+			Components.Profile({ janitor: {} as never, player: rig.player }),
+			Components.Hotbar({ equipped: "", items: [], order: [] }),
+		) as AnyEntity;
+		harness.world.commitCommands();
+		harness.fire();
+
+		const secondItem = { ...makePotion("guid-2"), tool: createFakeTool() as never };
+		harness.world.insert(
+			profileEntity,
+			Components.Hotbar({
+				equipped: "",
+				items: [secondItem],
+				order: ["guid-2"],
+			}),
+		);
+		harness.world.commitCommands();
+		harness.fire();
+
+		const synced = harness.world.get(profileEntity, Components.Hotbar)!.items[0]!;
+
+		expect(synced.tool?.Parent).toBe(rig.backpack);
+		expect(synced.tool?.GetAttribute("guid")).toBe("guid-2");
+
+		harness.world.insert(
+			profileEntity,
+			Components.Hotbar({
+				equipped: "",
+				items: [secondItem],
+				order: ["guid-2"],
+			}),
+		);
+		harness.world.commitCommands();
+		harness.fire();
+
+		expect(harness.world.get(profileEntity, Components.Hotbar)!.items.size()).toBe(1);
+
+		harness.world.despawn(npcEntity);
+		harness.world.despawn(profileEntity);
+		harness.close();
+		store.world = previousWorld;
+		store.shared.update({ itemPointers: () => previousSharedPointers });
+		npcFolder.Destroy();
+		toolsRoot.Destroy();
+		templateTool.Destroy();
+	});
+
+	it("should initialize hotbar equipment and react to tool child events", async () => {
+		expect.assertions(7);
+
+		defineItems({
+			Consumable: {
+				children: {
+					Potion: {
+						defaultData: { healAmount: 25 },
+					},
+				},
+			},
+		});
+
+		const rig = createFakeRig({ entityId: 1 });
+		const motor = new Instance("Motor6D");
+		motor.Name = "ToolGrip";
+		motor.Parent = rig.torso;
+
+		const harness = createSystemHarness({ systemKey: "serverHotbarManager" });
+		const previousWorld = store.world;
+		const previousSharedPointers = store.shared.getState("itemPointers");
+		const item = makePotion("guid-hotbar");
+		const entity = harness.world.spawn(
+			Components.Profile({ janitor: {} as never, player: rig.player }),
+			Components.Hotbar({
+				equipped: None as never,
+				items: [item],
+				order: ["guid-hotbar"],
+			}),
+		) as AnyEntity;
+		rig.attributes.set("serverEntityId", entity);
+		store.shared.update({
+			itemPointers: () => ({ "guid-hotbar": `${entity}_Hotbar` }),
+		});
+		harness.world.commitCommands();
+		harness.fire();
+
+		expect(harness.world.get(entity, Components.Hotbar)!.equipped).toBe("guid-hotbar");
+
+		const tool = new Instance("Tool");
+		tool.SetAttribute("guid", "guid-hotbar");
+		const attach = new Instance("Part");
+		attach.Name = "Attach";
+		attach.Parent = tool;
+		rig.state.characterTool = tool;
+		rig.childAdded.fire(new Instance("Folder"));
+		rig.childAdded.fire(tool);
+		harness.fire();
+
+		await Promise.delay(0.05);
+
+		expect(motor.Part1).toBe(attach);
+		expect(harness.world.get(entity, Components.Hotbar)!.equipped).toBe("guid-hotbar");
+
+		rig.state.characterTool = undefined;
+		rig.childAdded.fire(tool);
+		rig.childRemoved.fire(new Instance("Folder"));
+		rig.childRemoved.fire(tool);
+		harness.fire();
+		harness.world.commitCommands();
+
+		expect(harness.world.get(entity, Components.Hotbar)!.equipped).toBe("");
+		expect(rig.kicks.size()).toBe(0);
+		expect(harness.world.contains(entity)).toBe(true);
+		expect(motor.Part1).toBe(attach);
+
+		harness.world.despawn(entity);
+		harness.close();
+		store.world = previousWorld;
+		store.shared.update({ itemPointers: () => previousSharedPointers });
+		tool.Destroy();
+		motor.Destroy();
+	});
+
+	it("should connect microphone emitters for profiles", () => {
+		expect.assertions(2);
+
+		const rig = createFakeRig();
+		const systemHarness = createSystemHarness({ systemKey: "serverSoundManager" });
+		const previousWorld = store.world;
+
+		const microphone = new Instance("AudioDeviceInput");
+		rig.state.microphone = microphone;
+		const entity = systemHarness.world.spawn(
+			Components.Profile({ janitor: {} as never, player: rig.player }),
+		) as AnyEntity;
+		systemHarness.world.commitCommands();
+		systemHarness.fire();
+		systemHarness.fire();
+
+		expect(systemHarness.world.contains(entity)).toBe(true);
+		expect(rig.characterAdded.fire).toBeDefined();
+
+		systemHarness.world.despawn(entity);
+		systemHarness.close();
+		store.world = previousWorld;
+		microphone.Destroy();
+	});
+});

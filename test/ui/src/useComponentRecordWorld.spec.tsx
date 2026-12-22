@@ -1,0 +1,147 @@
+import { store } from "@lisachandra/core";
+import { HookConnector } from "@lisachandra/matter";
+import { describeEachReactMode } from "@lisachandra/test/react";
+import { useComponentRecord } from "@lisachandra/ui/hooks/useComponentRecord";
+import { afterEach, describe, expect, it } from "@rbxts/jest-globals";
+import { type AnyEntity, component, World } from "@rbxts/matter";
+import * as React from "@rbxts/react";
+
+/*
+ * The hook has two data paths: it seeds from a populated `store.world` when the entity already
+ * exists, and otherwise waits for the runtime hook connector. The existing cases cover the absent
+ * id; these cases add a real `World`, a spawned entity and the request callback so the seed,
+ * subscribe and cleanup branches all run.
+ */
+const testComponent = component<{ value: number }>("ProbeComponent");
+
+function requestCount(): number {
+	let count = 0;
+	for (const _ of pairs(HookConnector.componentRecordRequests)) {
+		count += 1;
+	}
+
+	return count;
+}
+
+describe("useComponentRecord", () => {
+	const originalWorld = store.world;
+
+	afterEach(() => {
+		store.world = originalWorld;
+		table.clear(HookConnector.componentRecordRequests);
+	});
+
+	describeEachReactMode("useComponentRecord (%s)", ({ render }) => {
+		it("should answer undefined when there is no client entity id", () => {
+			expect.assertions(2);
+
+			let record: unknown = "sentinel";
+
+			function TestComponent() {
+				record = useComponentRecord(undefined, testComponent);
+
+				return <></>;
+			}
+
+			const { unmount } = render(<TestComponent />);
+			unmount();
+
+			expect(record).toBeUndefined();
+			expect(requestCount()).toBe(0);
+		});
+
+		it("should not leave a request behind, across renders or remounts", () => {
+			expect.assertions(2);
+
+			const before = requestCount();
+
+			function TestComponent() {
+				useComponentRecord(undefined, testComponent);
+
+				return <></>;
+			}
+
+			const { rerender, unmount } = render(<TestComponent />);
+			rerender(<TestComponent />);
+			unmount();
+
+			expect(requestCount()).toBe(before);
+
+			const second = render(<TestComponent />);
+			second.unmount();
+
+			expect(requestCount()).toBe(before);
+		});
+
+		it("should seed from the world, subscribe to the connector and clean up the request", () => {
+			expect.assertions(6);
+
+			const world = new World();
+			store.world = world as never;
+			const entityId = world.spawn(testComponent({ value: 42 })) as AnyEntity;
+
+			let recordsSeen = 0;
+			let subscribedRequestId: string | undefined;
+
+			function TestComponent() {
+				const record = useComponentRecord(entityId, testComponent);
+				if (record !== undefined) {
+					recordsSeen += 1;
+				}
+
+				return <></>;
+			}
+
+			const { rerender, unmount } = render(<TestComponent />);
+
+			expect(requestCount()).toBe(1);
+
+			for (const [id] of pairs(HookConnector.componentRecordRequests)) {
+				subscribedRequestId = id;
+			}
+
+			expect(subscribedRequestId).toBeDefined();
+
+			rerender(<TestComponent />);
+
+			const request = HookConnector.componentRecordRequests[subscribedRequestId!]!;
+			const replacement = testComponent({ value: 99 });
+			request.callback({ new: replacement });
+
+			rerender(<TestComponent />);
+
+			expect(recordsSeen).toBeGreaterThan(0);
+			expect(request.entityId).toBe(entityId);
+			expect(request.component).toBe(testComponent);
+
+			unmount();
+
+			expect(HookConnector.componentRecordRequests[subscribedRequestId!]).toBeUndefined();
+
+			world.despawn(entityId);
+		});
+
+		it("should subscribe even when the entity is not yet in the world", () => {
+			expect.assertions(3);
+
+			const world = new World();
+			store.world = world as never;
+			const entityId = 1000 as AnyEntity;
+			const before = requestCount();
+
+			function TestComponent() {
+				useComponentRecord(entityId, testComponent);
+				return <></>;
+			}
+
+			const { unmount } = render(<TestComponent />);
+
+			expect(requestCount()).toBe(before + 1);
+			expect(world.contains(entityId)).toBe(false);
+
+			unmount();
+
+			expect(requestCount()).toBe(before);
+		});
+	});
+});
