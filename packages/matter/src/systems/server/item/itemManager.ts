@@ -9,22 +9,15 @@ import { catcher, getHumanoid } from "@lisachandra/core/utils/main";
 import type { Crate } from "@rbxts/crate";
 import Log from "@rbxts/log";
 import type { AnyEntity, DebugWidgets, SystemStruct, World } from "@rbxts/matter";
-import { equals } from "@rbxts/sift/Array";
-import {
-	equals as dictionaryEquals,
-	filter,
-	flip,
-	fromArrays,
-	map,
-	values,
-} from "@rbxts/sift/Dictionary";
+import { equals as dictionaryEquals, filter, flip } from "@rbxts/sift/Dictionary";
 
-import type { ChangeRecord } from "../../../components";
-import { Components } from "../../../components";
+import { Components, isComponent } from "../../../components";
 import { useMessage } from "../../../hooks";
 import { Message, messaging } from "../../../network";
+import { deriveItemGUIDMap } from "../../../utils/item/guidMap";
 import { getItemTool } from "../../../utils/item/lookup";
-import { cleanItemPointers, getHeldItem, validateDropRequest } from "../../../utils/item/mutation";
+import { getHeldItem, validateDropRequest } from "../../../utils/item/mutation";
+import { foldItemPointers } from "../../../utils/item/pointers";
 import { moveItem, removeItem, spawnItem } from "../../../utils/item/state";
 import { encodeItemPointer } from "../../../utils/itemPointer";
 
@@ -113,8 +106,8 @@ function moveItemTo(
 		return;
 	}
 
-	moveItem(world, entityId, guid, arrival);
-	return { ...itemPointers, [guid]: encodeItemPointer(pointerEntityId, arrival) };
+	moveItem(world, entityId, guid, arrival, itemPointers);
+	return { ...itemPointers, [guid]: encodeItemPointer(entityId, arrival) };
 }
 
 /* Drops an item from the player's inventory or hotbar into the world. */
@@ -132,7 +125,7 @@ function dropItem(
 		return;
 	}
 
-	const item = removeItem(world, guid, amount);
+	const item = removeItem(world, guid, amount, itemPointers);
 	if (item === undefined) {
 		return;
 	}
@@ -169,75 +162,6 @@ function handlePlayerToolEquip(profile: Components["Profile"], equippedTool: N<T
 			humanoid.EquipTool(equippedTool);
 		}
 	});
-}
-
-type ItemRelatedComponents = Components["Items"] | Components["Hotbar"] | Components["Inventory"];
-
-function cleanupItemPointers(
-	record: ChangeRecord<ItemRelatedComponents>,
-	itemPointers: ServerState["itemPointers"],
-): ServerState["itemPointers"] {
-	return cleanItemPointers(record, itemPointers) as ServerState["itemPointers"];
-}
-
-function determineItemPointer(entityId: AnyEntity, name: "Items" | "Hotbar" | "Inventory"): string {
-	return encodeItemPointer(entityId, name);
-}
-
-function filterItemsToAdd(
-	record: ChangeRecord<Components["Items"] | Components["Hotbar"] | Components["Inventory"]>,
-	updatedItemPointers: ServerState["itemPointers"],
-	pointer: string,
-): Array<string> {
-	const itemsToRemove =
-		record.old?.items
-			.filter(
-				(oldItem) => !record.new!.items.some((newItem) => oldItem.guid === newItem.guid),
-			)
-			.map((item) => item.guid) ?? [];
-
-	return record
-		.new!.items.filter((item) => {
-			return (
-				updatedItemPointers[item.guid] === undefined ||
-				updatedItemPointers[item.guid] !== pointer
-			);
-		})
-		.filter((item) => !itemsToRemove.includes(item.guid))
-		.map((item) => item.guid);
-}
-
-function handleItemChanges(
-	entityId: AnyEntity,
-	name: "Items" | "Hotbar" | "Inventory",
-	record: ChangeRecord<Components["Items"] | Components["Hotbar"] | Components["Inventory"]>,
-	newItemPointers: ServerState["itemPointers"],
-): ServerState["itemPointers"] {
-	const updatedItemPointers = newItemPointers;
-
-	if (
-		(record.old || !record.new) &&
-		(!record.new || !record.old || equals(record.new.items, record.old.items))
-	) {
-		// Handle component removal and item pointer cleanup.
-		if (!record.new && record.old) {
-			return cleanupItemPointers(record, updatedItemPointers);
-		}
-
-		return updatedItemPointers;
-	}
-
-	// Determine the pointer for the item based on the component type.
-	const pointer = determineItemPointer(entityId, name);
-
-	// Filter items to add and remove based on existing pointers and component changes.
-	const itemsToAdd = filterItemsToAdd(record, updatedItemPointers, pointer);
-
-	// Update item pointers with added and removed items.
-	return {
-		...updatedItemPointers,
-		...fromArrays(itemsToAdd, table.create(itemsToAdd.size(), pointer)),
-	};
 }
 
 function handlePlayerToolSync(world: World): void {
@@ -308,34 +232,25 @@ function updateItemPointers(
 	let updatedItemPointers = newItemPointers;
 	for (const name of ["Inventory", "Hotbar", "Items"] as const) {
 		for (const [entityId, record] of world.queryChanged(Components[name])) {
-			updatedItemPointers = handleItemChanges(entityId, name, record, updatedItemPointers);
+			if (
+				record.old !== undefined &&
+				record.new === undefined &&
+				isComponent(record.old, "Items")
+			) {
+				record.old.model.Destroy();
+			}
+
+			updatedItemPointers = foldItemPointers(
+				updatedItemPointers,
+				entityId,
+				name,
+				record,
+				false,
+			);
 		}
 	}
 
 	return updatedItemPointers;
-}
-
-function generateUnusedIds(state: ServerState): Array<number> {
-	const usedIds: Array<number> = values(state.itemGUIDMap);
-	const unusedIds: Array<number> = table.create(maxItems - usedIds.size());
-
-	for (const index of $range(0, maxItems - 1)) {
-		if (!usedIds.includes(index)) {
-			unusedIds.push(index);
-		}
-	}
-
-	return unusedIds;
-}
-
-function createNewItemGUIDMap(
-	state: ServerState,
-	newItemPointers: ServerState["itemPointers"],
-	unusedIds: Array<number>,
-): Record<string, number> {
-	return map(newItemPointers, (_, guid) => {
-		return $tuple(state.itemGUIDMap[guid] ?? unusedIds.shift()!, guid);
-	});
 }
 
 /*
@@ -371,10 +286,12 @@ function system(world: World, crate: Crate<ServerState>): void {
 		return;
 	}
 
-	crate.update({ itemPointers: () => newItemPointers }).catch(catcher());
+	const newItemGUIDMap = deriveItemGUIDMap(state.itemGUIDMap, newItemPointers, maxItems);
+	if (newItemGUIDMap === undefined) {
+		Log.Fatal("[itemManager] item GUID space exhausted; cannot allocate an id for a new item");
+	}
 
-	const unusedIds = generateUnusedIds(state);
-	const newItemGUIDMap = createNewItemGUIDMap(state, newItemPointers, unusedIds);
+	crate.update({ itemPointers: () => newItemPointers }).catch(catcher());
 
 	if (dictionaryEquals(newItemGUIDMap, state.itemGUIDMap)) {
 		return;

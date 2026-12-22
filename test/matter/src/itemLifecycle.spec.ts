@@ -8,7 +8,13 @@ import {
 	getItemName,
 	isSameId,
 } from "@lisachandra/matter/utils/item/lookup";
-import { moveItem, removeItem, setItemData } from "@lisachandra/matter/utils/item/state";
+import { foldItemPointers } from "@lisachandra/matter/utils/item/pointers";
+import {
+	getItemFromGUID,
+	moveItem,
+	removeItem,
+	setItemData,
+} from "@lisachandra/matter/utils/item/state";
 import { beforeEach, describe, expect, it } from "@rbxts/jest-globals";
 import { type AnyEntity, World } from "@rbxts/matter";
 
@@ -59,6 +65,10 @@ function pointer(guid: string, value: string): void {
 
 async function flush(): Promise<void> {
 	await Promise.delay(0.02);
+}
+
+function divide(numerator: number, denominator: number): number {
+	return numerator / denominator;
 }
 
 describe("item lifecycle", () => {
@@ -186,6 +196,55 @@ describe("item lifecycle", () => {
 	});
 
 	describe("removeItem", () => {
+		it("should reject a zero amount without mutating a live stack or minting an item", async () => {
+			expect.assertions(4);
+
+			const item = potion("g1", 5);
+			const entity = spawnInventory(world, [item]);
+			pointer("g1", `${entity}_Inventory`);
+			await flush();
+
+			const removed = removeItem(world, "g1", 0);
+			const { items } = world.get(entity, Components.Inventory)!;
+
+			expect(removed).toBeUndefined();
+			expect(world.contains(entity)).toBe(true);
+			expect(items.size()).toBe(1);
+			expect(items[0]).toEqual(item);
+		});
+
+		it("should reject negative and NaN amounts against a live stack", () => {
+			expect.assertions(5);
+
+			const item = potion("g1", 5);
+			const entity = spawnInventory(world, [item]);
+			const pointers = { g1: `${entity}_Inventory` };
+			// roblox-ts has no global `NaN`; dividing a runtime zero by zero produces the same value.
+			const notANumber = divide(0, 0);
+
+			expect(removeItem(world, "g1", -1, pointers)).toBeUndefined();
+			expect(removeItem(world, "g1", notANumber, pointers)).toBeUndefined();
+			expect(world.contains(entity)).toBe(true);
+
+			const { items } = world.get(entity, Components.Inventory)!;
+
+			expect(items.size()).toBe(1);
+			expect(items[0]).toEqual(item);
+		});
+
+		it("should clamp an amount above the stack to the whole stack", () => {
+			expect.assertions(3);
+
+			const entity = spawnInventory(world, [potion("g1", 3)]);
+			const removed = removeItem(world, "g1", 100, {
+				g1: `${entity}_Inventory`,
+			});
+
+			expect(removed?.guid).toBe("g1");
+			expect(removed?.amount).toBe(3);
+			expect(world.get(entity, Components.Inventory)!.items.size()).toBe(0);
+		});
+
 		it("should remove a whole stack from an inventory", async () => {
 			expect.assertions(2);
 
@@ -269,6 +328,71 @@ describe("item lifecycle", () => {
 			expect(world.get(entity, Components.Items)!.items[0]!.amount).toBe(3);
 		});
 
+		it("should remove the requested GUID from a ground entity holding several items", async () => {
+			expect.assertions(4);
+
+			const entity = world.spawn(
+				Components.Items({
+					items: [potion("g1"), potion("g2")],
+					model: new Instance("Model"),
+				}),
+			) as AnyEntity;
+			pointer("g2", `${entity}`);
+			await flush();
+
+			const removed = removeItem(world, "g2");
+			const { items } = world.get(entity, Components.Items)!;
+
+			expect(removed?.guid).toBe("g2");
+			expect(world.contains(entity)).toBe(true);
+			expect(items.size()).toBe(1);
+			expect(items[0]!.guid).toBe("g1");
+		});
+
+		it("should answer undefined for a ground pointer whose GUID the entity does not hold", async () => {
+			expect.assertions(4);
+
+			const item = potion("g1", 3);
+			const entity = world.spawn(
+				Components.Items({ items: [item], model: new Instance("Model") }),
+			) as AnyEntity;
+			pointer("missing", `${entity}`);
+			await flush();
+
+			expect(removeItem(world, "missing")).toBeUndefined();
+			expect(world.contains(entity)).toBe(true);
+
+			const { items } = world.get(entity, Components.Items)!;
+
+			expect(items.size()).toBe(1);
+			expect(items[0]).toEqual(item);
+		});
+
+		it("should split a non-first ground stack without touching its siblings", async () => {
+			expect.assertions(8);
+
+			const entity = world.spawn(
+				Components.Items({
+					items: [potion("g1", 5), potion("g2", 5)],
+					model: new Instance("Model"),
+				}),
+			) as AnyEntity;
+			pointer("g2", `${entity}`);
+			await flush();
+
+			const removed = removeItem(world, "g2", 2);
+			const { items } = world.get(entity, Components.Items)!;
+
+			expect(removed?.amount).toBe(2);
+			expect(removed?.guid).never.toBe("g2");
+			expect(world.contains(entity)).toBe(true);
+			expect(items.size()).toBe(2);
+			expect(items[0]!.guid).toBe("g1");
+			expect(items[0]!.amount).toBe(5);
+			expect(items[1]!.guid).toBe("g2");
+			expect(items[1]!.amount).toBe(3);
+		});
+
 		it("should detach the tool of a removed item", async () => {
 			expect.assertions(2);
 
@@ -292,6 +416,25 @@ describe("item lifecycle", () => {
 		});
 	});
 
+	describe("getItemFromGUID", () => {
+		it("should answer undefined for a missing-container, despawned, and absent-GUID pointer without throwing", () => {
+			expect.assertions(6);
+
+			const entity = spawnInventory(world, [potion("g1")]);
+			const despawned = spawnInventory(world, [potion("g2")]);
+			world.despawn(despawned);
+
+			expect(getItemFromGUID(world, "g1", { g1: `${entity}_Hotbar` })).toBeUndefined();
+			expect(getItemFromGUID(world, "g1", { g1: `${despawned}_Inventory` })).toBeUndefined();
+			expect(
+				getItemFromGUID(world, "missing", { missing: `${entity}_Inventory` }),
+			).toBeUndefined();
+			expect(getItemFromGUID(world, "g1", { g1: "not-a-pointer" })).toBeUndefined();
+			expect(getItemFromGUID(world, "missing", {})).toBeUndefined();
+			expect(getItemFromGUID(world, "g1", { g1: `${entity}_Inventory` })?.guid).toBe("g1");
+		});
+	});
+
 	/*
 	 * `moveItem` reads its two containers out of one multi-value `world.get`. That call used to carry
 	 * an array cast, which made roblox-ts index the first return value instead of destructuring the
@@ -299,6 +442,73 @@ describe("item lifecycle", () => {
 	 * transfers themselves rather than the crash, so a reintroduced cast fails them.
 	 */
 	describe("moveItem", () => {
+		it("should make a ground move a no-op when the pointer's entity does not hold the requested GUID", () => {
+			expect.assertions(5);
+
+			const model = new Instance("Model");
+			const ground = world.spawn(
+				Components.Items({ items: [potion("g1")], model }),
+			) as AnyEntity;
+			const player = spawnPlayer(world, []);
+			const pointers = { missing: `${ground}` };
+
+			moveItem(world, player, "missing", "Inventory", pointers);
+
+			const items = world.get(ground, Components.Items)!;
+
+			expect(world.get(player, Components.Inventory)!.items.size()).toBe(0);
+			expect(world.contains(ground)).toBe(true);
+			expect(items.items.size()).toBe(1);
+			expect(items.items[0]!.guid).toBe("g1");
+			expect(items.moved).toBeUndefined();
+		});
+
+		it("should remove only the requested item from a multi-item ground entity and settle pointers on the destination", () => {
+			expect.assertions(10);
+
+			const model = new Instance("Model");
+			const ground = world.spawn(
+				Components.Items({ items: [potion("g1"), potion("g2")], model }),
+			) as AnyEntity;
+			const player = spawnPlayer(world, []);
+			const pointers = { g1: `${ground}`, g2: `${ground}` };
+			const oldGround = world.get(ground, Components.Items)!;
+
+			moveItem(world, player, "g2", "Inventory", pointers);
+
+			const groundComponent = world.get(ground, Components.Items)!;
+			const playerInventory = world.get(player, Components.Inventory)!;
+
+			expect(playerInventory.items.size()).toBe(1);
+			expect(playerInventory.items[0]!.guid).toBe("g2");
+			expect(world.contains(ground)).toBe(true);
+			expect(groundComponent.model).toBe(model);
+			expect(groundComponent.items.size()).toBe(1);
+			expect(groundComponent.items[0]!.guid).toBe("g1");
+			expect(groundComponent.moved).toBeUndefined();
+			expect(getItemFromGUID(world, "g1", pointers)?.guid).toBe("g1");
+
+			const sourceRecord = { new: groundComponent, old: oldGround };
+			const destinationRecord = { new: playerInventory };
+			const sourceFirst = foldItemPointers(
+				foldItemPointers(pointers, ground, "Items", sourceRecord, false),
+				player,
+				"Inventory",
+				destinationRecord,
+				false,
+			);
+			const destinationFirst = foldItemPointers(
+				foldItemPointers(pointers, player, "Inventory", destinationRecord, false),
+				ground,
+				"Items",
+				sourceRecord,
+				false,
+			);
+
+			expect(sourceFirst).toEqual({ g1: `${ground}`, g2: `${player}_Inventory` });
+			expect(destinationFirst).toEqual({ g1: `${ground}`, g2: `${player}_Inventory` });
+		});
+
 		it("should move an item from the inventory into the hotbar", async () => {
 			expect.assertions(3);
 
@@ -349,6 +559,26 @@ describe("item lifecycle", () => {
 			 * of the server that the item left under its own steam rather than vanishing.
 			 */
 			expect(world.get(ground, Components.Items)!.moved).toBe(true);
+		});
+
+		it("should defer despawning a ground entity when its last item is picked up", async () => {
+			expect.assertions(4);
+
+			const ground = world.spawn(
+				Components.Items({ items: [potion("g1")], model: new Instance("Model") }),
+			) as AnyEntity;
+			const player = spawnPlayer(world, []);
+			const pointers = { g1: `${ground}` };
+
+			moveItem(world, player, "g1", "Inventory", pointers);
+
+			expect(world.contains(ground)).toBe(true);
+			expect(world.get(ground, Components.Items)!.moved).toBe(true);
+			expect(world.get(player, Components.Inventory)!.items[0]!.guid).toBe("g1");
+
+			await flush();
+
+			expect(world.contains(ground)).toBe(false);
 		});
 
 		it("should do nothing when the pointer names no entity", () => {

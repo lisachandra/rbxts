@@ -4,6 +4,7 @@ import type { AnyEntity } from "@rbxts/matter";
 import type { Item } from "../../components";
 import type { ValidItemPath } from "../../items/definitions";
 import type { ItemContainer, ItemHierarchyIds } from "../../items/types";
+import { storedItemPointers } from "./legacyPointers";
 import * as Lookup from "./lookup";
 import * as State from "./state";
 
@@ -95,7 +96,7 @@ export function addItem<P extends ValidItemPath>(
  *   `world`.
  */
 export function getItemFromGUID<P extends ValidItemPath>(guid: string): N<Item<P>> {
-	return State.getItemFromGUID(store.world, guid);
+	return State.getItemFromGUID(store.world, guid, storedItemPointers());
 }
 
 /**
@@ -124,7 +125,7 @@ export function moveItem(
 	guid: string,
 	destination: "Hotbar" | "Inventory",
 ): void {
-	State.moveItem(store.world, entityId, guid, destination);
+	State.moveItem(store.world, entityId, guid, destination, storedItemPointers());
 }
 
 /**
@@ -134,7 +135,7 @@ export function moveItem(
  *   `world`.
  */
 export function removeItem(guid: string, amount?: number): N<Item> {
-	return State.removeItem(store.world, guid, amount);
+	return State.removeItem(store.world, guid, amount, storedItemPointers());
 }
 
 /**
