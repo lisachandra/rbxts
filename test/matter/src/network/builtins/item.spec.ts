@@ -97,4 +97,18 @@ describe("item replication serdes lookup", () => {
 			"Missing SerDes for item path (MissingSerdes.Leaf)",
 		);
 	});
+
+	it("should use an ancestor SerDes when a leaf defines none", () => {
+		expect.assertions(2);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const serialized = serializeList([makeItem(inheritedSerdesPath, { damage: 7 })], reader);
+		const serializedItem = serialized.items[0] as { blobs: unknown; buf?: buffer };
+
+		expect(serializedItem.buf).toBeDefined();
+
+		const deserialized = deserializeList(serialized.items, reader);
+
+		expect((deserialized.items[0]!.data as { damage?: number }).damage).toBe(7);
+	});
 });
