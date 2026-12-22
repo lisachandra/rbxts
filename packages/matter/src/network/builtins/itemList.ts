@@ -145,17 +145,34 @@ export function createItemListSerializer<
 		perViewer.set(componentEntityId, items);
 	}
 
+	function deleteSnapshot(viewerEntityId: AnyEntity, componentEntityId: AnyEntity): void {
+		const perViewer = snapshotsByViewer.get(viewerEntityId);
+		if (perViewer === undefined) {
+			return;
+		}
+
+		perViewer.delete(componentEntityId);
+		if (perViewer.size() === 0) {
+			snapshotsByViewer.delete(viewerEntityId);
+		}
+	}
+
 	return (record, playerEntityId, componentEntityId) => {
+		if (record.new === undefined) {
+			deleteSnapshot(playerEntityId, componentEntityId);
+			return undefined;
+		}
+
 		const previousSnapshot = getSnapshot(playerEntityId, componentEntityId);
 		const [items, updatedItems] = itemsSerializer(
-			{ new: record.new!.items, old: record.old?.items },
+			{ new: record.new.items, old: record.old?.items },
 			previousSnapshot,
 			reader,
 		);
 		setSnapshot(
 			playerEntityId,
 			componentEntityId,
-			mergeSnapshot(previousSnapshot, record.new!.items, updatedItems),
+			mergeSnapshot(previousSnapshot, record.new.items, updatedItems),
 		);
 
 		const stateReader = reader ?? defaultStateReader;

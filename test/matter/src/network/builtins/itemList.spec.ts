@@ -381,6 +381,52 @@ describe("createItemListSerializer", () => {
 		expect(decoded).toEqual({ damage: 21 });
 	});
 
+	it("should return a removal and reset the viewer's items when the component is removed", () => {
+		expect.assertions(5);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const serializer = createItemListSerializer<TestComponent, TestPayload>(undefined, reader);
+		const viewer = 30 as never;
+		const entityId = 502 as never;
+		const items = () => [makeItem({ damage: 10 }, 1, "guid-1")];
+		const itemListComponent = TestListComponent({ items: items() });
+
+		const initial = serializer(
+			{ new: itemListComponent },
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(initial.items.size()).toBe(1);
+
+		const removal = serializer({ old: itemListComponent }, viewer, entityId, false, true);
+
+		expect(removal).toBeUndefined();
+
+		const unknownViewerRemoval = serializer(
+			{ old: itemListComponent },
+			99 as never,
+			entityId,
+			false,
+			true,
+		);
+
+		expect(unknownViewerRemoval).toBeUndefined();
+
+		const fresh = serializer(
+			{ new: TestListComponent({ items: items() }) },
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(fresh.items.size()).toBe(1);
+		expect(fresh.items[0]!.guid).toBe(1);
+	});
+
 	it("should isolate replication state between distinct entity IDs", () => {
 		expect.assertions(2);
 
