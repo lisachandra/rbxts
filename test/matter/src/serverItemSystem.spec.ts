@@ -514,4 +514,35 @@ describe("server item system drop pointers", () => {
 
 		cleanupDrop(setup);
 	});
+
+	it("should resolve the remaining stack for a second DropItem in the same system pass after a split drop", () => {
+		expect.assertions(10);
+
+		const setup = setUpDrop([potion("g-drop", 4)], { "g-drop": 1 });
+		dropItemPacket(setup, 1, 1);
+		dropItemPacket(setup, 1, 1);
+		setup.harness.fire();
+
+		const ground = groundItems(setup);
+		const inventory = setup.harness.world.get(setup.entity, Components.Inventory)!;
+		const expectedPointers: Record<string, string> = {
+			"g-drop": `${setup.entity}_Inventory`,
+		};
+		for (const { entityId, item } of ground) {
+			expectedPointers[item.guid] = `${entityId}`;
+		}
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(ground.size()).toBe(2);
+		expect(ground[0]!.item.guid).never.toBe("g-drop");
+		expect(ground[1]!.item.guid).never.toBe("g-drop");
+		expect(ground[0]!.item.guid).never.toBe(ground[1]!.item.guid);
+		expect(ground[0]!.item.amount).toBe(1);
+		expect(ground[1]!.item.amount).toBe(1);
+		expect(inventory.items.size()).toBe(1);
+		expect(inventory.items[0]!.guid).toBe("g-drop");
+		expect(setup.crate.state.itemPointers).toEqual(expectedPointers);
+
+		cleanupDrop(setup);
+	});
 });
