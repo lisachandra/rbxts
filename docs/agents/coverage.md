@@ -29,7 +29,9 @@ pnpm coverage      # folds them, prints the report, enforces the floors
 ```
 
 `pnpm coverage --json` prints one machine-readable object for CI; `pnpm coverage` prints the report a
-human reads. It exits 1 only when a floor is missed.
+human reads. It exits 1 only when a floor is missed. The JSON keeps the existing `measured`,
+`repository`, and `unmeasured` keys and adds non-gating `dependencies` and `unowned` arrays; neither
+of the added rows participates in the floor verdict.
 
 The reporters are named in `jest.shared.ts`, not passed as flags, so a local run and a CI run write
 exactly the same files: `json`, `json-summary`, `lcov`, `text`. `json-summary` is the one `pnpm
@@ -51,23 +53,11 @@ repository and hide the harness defect behind a number that looks like a test ga
 exception table: every lane measures, so a lane with no summary has no known cause and fails its
 floor instead.
 
-The seven lanes, as measured on 2026-11-19:
-
-| Lane             | Lines     |
-| ---------------- | --------- |
-| `core`           | 405/1508  |
-| `demo`           | 609/7039  |
-| `matter`         | 1407/5521 |
-| `platform`       | 860/5991  |
-| `react-router`   | 206/1599  |
-| `react-template` | 177/1602  |
-| `ui`             | 1112/5820 |
-
-The history behind that table is a harness story, and it is worth keeping because the same shape can
-come back with a new mount: each package lane mounted its package's compiled output through a
-`$path` that left the lane's own instrumented frame, and Istanbul probes were placed only for
-coverage roots inside the frame — so `demo` (which mounts its own source) measured and the other six
-did not. Two fixes landed together. `jest.shared.ts` now names `collectCoverageFrom` explicitly,
+The history behind why every lane measures is a harness story, and it is worth keeping because the
+same shape can come back with a new mount: each package lane mounted its package's compiled output
+through a `$path` that left the lane's own instrumented frame, and Istanbul probes were placed only
+for coverage roots inside the frame — so `demo` (which mounts its own source) measured and the other
+six did not. Two fixes landed together. `jest.shared.ts` now names `collectCoverageFrom` explicitly,
 because a universe derived from the lane's `include` patterns names only the lane's own `src`; and
 the harness release pinned in the catalog (`@isentinel/jest-roblox` v0.4.13-fork.2) fixed the
 junction-blind walks that follow — a pnpm workspace's `node_modules/@scope` folders are junctions,
@@ -75,10 +65,34 @@ every one of which a `Dirent` reports as "not a directory", and four separate wa
 bit. See the fork's history for the four: root detection, the spine mirror, and the two staging
 demotes.
 
-The consequence that matters for planning now: **the figure measures both halves every lane runs** —
-the lane's own specs and the mounted packages they exercise. A package with no spec still reports
-its files at `0%` inside every lane that mounts it, so the repository fold is a statement about the
-packages. Work that "raises coverage" is ordinary spec work again, not a harness change.
+## Attribution
+
+A lane's floor counts only the files that lane owns. `test/<lane>` owns its own
+`test/<lane>/src/**` files, and each of the six lane-owned packages owns the mounted
+`@lisachandra/<lane>` files that match it:
+
+| Lane             | Owns                                                        |
+| ---------------- | ----------------------------------------------------------- |
+| `core`           | `test/core/src` and `@lisachandra/core`                     |
+| `matter`         | `test/matter/src` and `@lisachandra/matter`                 |
+| `platform`       | `test/platform/src` and `@lisachandra/platform`             |
+| `react-router`   | `test/react-router/src` and `@lisachandra/react-router`     |
+| `react-template` | `test/react-template/src` and `@lisachandra/react-template` |
+| `ui`             | `test/ui/src` and `@lisachandra/ui`                         |
+| `demo`           | `test/demo/src` only                                        |
+
+Other lane-owned package mounts are **dependency rows**: they remain visible in the report but are
+excluded from the reporting lane's denominator and from its floor. `@lisachandra/constant`,
+`@lisachandra/constant-protocol`, `@lisachandra/types`, and `@lisachandra/test` have no owning lane;
+they are **unowned rows**, excluded from every lane's denominator and from the repository fold. The
+repository fold sums the owned counts of the measured lanes, so each package file is counted once,
+in its owning lane. `hooks/useDocument.ts` is owned by `matter`; `platform` and `ui` report it only
+as a dependency.
+
+The universe still probes every mounted package (`jest.shared.ts`'s globs), because the owning
+lane's report is where those probes count. Attribution happens when `scripts/coverage.mjs` reads the
+summaries, not by narrowing the probe universe. Work that "raises coverage" is ordinary spec work in
+the owning lane again, not a harness change.
 
 ## The Ratchet
 
@@ -122,12 +136,13 @@ is excluded by file extension and needs no config entry.
 
 ## Where The Numbers Live
 
-`scripts/coveragePaths.mjs` holds `FLOORS`, the unmeasured-lane default reason, and the arithmetic.
-This document deliberately does not restate the arithmetic or floor values: a number stated in prose
-and a number enforced in code drift apart the moment either moves. The reasoning about which halves
-each lane measures stays here; the rationale for a floor move stays beside `FLOORS`. The module
-answers every question the entry point asks, and its spec (`scripts/coveragePaths.test.mjs`) pins
-the fold, the rounding, the absence rule, and the lane set of that one floor table against the tree.
+`scripts/coveragePaths.mjs` holds `FLOORS`, the ownership rule, the unmeasured-lane default reason,
+and the arithmetic. This document deliberately does not restate the arithmetic or floor values: a
+number stated in prose and a number enforced in code drift apart the moment either moves. The
+harness history and attribution rule stay here; the rationale for a floor move stays beside `FLOORS`.
+The module answers every question the entry point asks, and its spec
+(`scripts/coveragePaths.test.mjs`) pins the fold, the rounding, the absence rule, the ownership rule,
+and the lane set of that one floor table against the tree.
 
 One suite sits outside the lanes and therefore outside the fold: `pnpm test:scripts` runs
 `scripts/*.test.mjs` under `node --test` (the recursive package run never reaches them). It writes no

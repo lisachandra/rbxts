@@ -13,56 +13,47 @@
 /*
  * Floors, cut from the measured level rather than from a target.
  *
- * Every lane measured on 2026-11-19, the first run that probed the mounted packages as well as the
- * lane's own specs — the harness release that made it possible is `@isentinel/jest-roblox`
- * v0.4.13-fork.2, and `jest.shared.ts` names the universe that run probed. Each floor sits at the
- * number `pnpm coverage` prints for its lane, computed by `percentOf` from the same counts — not at
- * Istanbul's own `pct`, which floors rather than rounds and can sit a hundredth below what the gate
- * prints. The destination is 90% (`#19`), but a floor is not a goal: it is a promise that the number
- * will not go down. Setting it at the measurement makes every regression a failure today, and the
- * ratchet rule — floors move up when the measurement does, never down — is what carries it to the
+ * Each floor sits at the number `pnpm coverage` prints for its lane under the owned-only
+ * attribution rule, computed by `percentOf` from the same counts — not at Istanbul's own `pct`,
+ * which floors rather than rounds and can sit a hundredth below what the gate prints. The
+ * destination is 90% (`#19`), but a floor is not a goal: it is a promise that the number will not go
+ * down. Setting it at the measurement makes every regression a failure today, and the ratchet
+ * rule — floors move up when the measurement does, never down — is what carries it to the
  * destination without a threshold that fails before the tests exist.
  *
  * A consequence worth stating, because it will be felt: adding an untested file lowers the
  * percentage and fails the floor. That is intended pressure rather than a workaround target, and the
  * answer is a test, not a widened ignore list.
  *
- * Two floors were lowered on 2026-11-19, in the commit that fixed `#75`–`#77`, and the argument is
- * recorded here because a lower floor needs one:
+ * A lane now counts only its own `src` and the mounted `@lisachandra/<lane>` files for the six
+ * lane-owned packages (`attributeLanes` below). Floors were re-cut to that owned-only measurement on
+ * 2026-12-22. `demo` lowered under that attribution change: it has no package of its own, so its old
+ * denominator included the mounted packages it imports, while its owned-only denominator is only
+ * `test/demo/src`. The change corrects the denominator rather than recording a regression. The
+ * other floors rose once each mounted package was counted only in its owning lane. Before
+ * attribution, `platform` and `ui` carried `@lisachandra/matter` code in their denominators; the
+ * `#75`–`#77` fixes had lowered those floors when `hooks/useDocument.ts` grew, and under attribution
+ * that file belongs to `matter` and is only a dependency row in `platform` and `ui`.
  *
- * - `platform` 14.37 → 14.35 and `ui` 19.12 → 19.11. Both lanes mount `@lisachandra/matter`, so
- *   `hooks/useDocument.ts` sits in their denominators at 4/29; `#76`'s fix grew it to 45 lines, two
- *   of them reachable by the code those lanes execute. The 14 uncovered lines are the retry bound,
- *   which only a lane with a Dataforge store and a spec can drive — the matter lane, where the file
- *   measures 45/45. The alternative was to leave a real defect in a published package to protect a
- *   hundredth of a percentage, which the policy's own precedence answers: a floor is a promise that
- *   the number will not go down, not a reason to keep a bug.
- * - Neither lane's own code regressed: `useProperty.ts` and `usePropertyBinding.ts` are 100% in the
- *   `ui` lane before and after, and `platform`'s covered count rose 858 → 860. The dips are entirely
- *   the shared mount's denominator growing.
- *
- * The right follow-up, if those lanes should carry the file honestly, is coverage attribution per
- * mount rather than a spec duplicated into every lane that imports matter.
- *
- * `repository` folds every measured lane, so it keeps holding as lanes come and go; a lane floor
- * disappears the day that lane stops reporting — as a failure, per `checkFloors`.
+ * `repository` folds every measured lane's owned counts, so it keeps holding as lanes come and go;
+ * a lane floor disappears the day that lane stops reporting — as a failure, per `checkFloors`.
  */
 export const FLOORS = new Map([
-	["core", 26.86],
-	["demo", 8.65],
-	["matter", 25.48],
-	["platform", 14.35],
-	["react-router", 12.88],
-	["react-template", 11.05],
-	["repository", 16.42],
-	["ui", 19.11],
+	["core", 31.73],
+	["demo", 4.57],
+	["matter", 36.86],
+	["platform", 42.13],
+	["react-router", 54.35],
+	["react-template", 33.33],
+	["repository", 33.82],
+	["ui", 68.16],
 ]);
 
 /**
  * One lane's coverage summary, as `json-summary` writes it.
  *
- * The `total` row is the only one the policy reads: per-file numbers are for a human reading the
- * report, and gating on them would make an unrelated file's test run fail another file's budget.
+ * `attributeLanes` reads the per-file rows to assign owned, dependency, and unowned counts;
+ * `foldSummaries` and `checkFloors` then read the attributed lane's line counts.
  *
  * @typedef {object} CoverageSummary
  * @property {{ covered: number, total: number }} lines - Line counts across the lane.
@@ -191,4 +182,133 @@ export function partitionLanes(entries) {
 	unmeasured.sort((left, right) => left.lane.localeCompare(right.lane));
 
 	return { measured, unmeasured };
+}
+
+const LANE_OWNED_PACKAGES = new Set([
+	"core",
+	"matter",
+	"platform",
+	"react-router",
+	"react-template",
+	"ui",
+]);
+
+/**
+ * Attributes one raw coverage file path to a lane or a non-gating package row.
+ *
+ * @param lane - The lane whose summary contains the file.
+ * @param filePath - The summary key, normalized for Windows separators.
+ * @returns The attribution for the file.
+ */
+function classifyFile(lane, filePath) {
+	const normalized = filePath.replaceAll("\\", "/");
+	const ownLane = normalized.match(/(?:^|\/)test\/([^/]+)\/src\//u)?.[1];
+	if (ownLane === lane) {
+		return { kind: "owned" };
+	}
+
+	const packageName = normalized.match(/@lisachandra\/([^/]+)\//u)?.[1];
+	if (packageName === undefined) {
+		throw new Error(`coverage file has no attribution rule: ${filePath}`);
+	}
+
+	const packageLabel = `@lisachandra/${packageName}`;
+	if (!LANE_OWNED_PACKAGES.has(packageName)) {
+		return { kind: "unowned", package: packageLabel };
+	}
+
+	if (packageName === lane) {
+		return { kind: "owned" };
+	}
+
+	return { kind: "dependency", package: packageLabel };
+}
+
+/**
+ * Adds line counts into the map row for one package.
+ *
+ * @param rows - Package label to accumulated line counts.
+ * @param packageLabel - The mounted package the files belong to.
+ * @param lines - Line counts from one summary file row.
+ */
+function addPackageLines(rows, packageLabel, lines) {
+	const current = rows.get(packageLabel) ?? { covered: 0, total: 0 };
+	current.covered += lines.covered;
+	current.total += lines.total;
+	rows.set(packageLabel, current);
+}
+
+/**
+ * Turns accumulated per-package counts into sorted report rows.
+ *
+ * @param lane - The lane those rows belong to.
+ * @param rows - Package label to accumulated line counts.
+ * @returns Non-gating rows in lane-then-package order.
+ */
+function packageRows(lane, rows) {
+	return [...rows]
+		.map(([packageLabel, lines]) => ({
+			covered: lines.covered,
+			lane,
+			package: packageLabel,
+			total: lines.total,
+		}))
+		.sort(
+			(left, right) =>
+				left.lane.localeCompare(right.lane) || left.package.localeCompare(right.package),
+		);
+}
+
+/**
+ * Attributes every measured lane's raw summary to the files its floor may count.
+ *
+ * A lane owns its own source and mounted packages that belong to a lane-owned package named for
+ * that lane. Other lane-owned packages are non-gating dependency rows; packages with no owning lane
+ * are non-gating unowned rows. The attributed measured entries are ready for `foldSummaries` and
+ * `checkFloors`, which therefore count only owned files.
+ *
+ * @param measured - Lane entries with raw `coverage-summary.json` summaries.
+ * @returns Attributed measured entries plus non-gating dependency and unowned rows.
+ */
+export function attributeLanes(measured) {
+	const lanes = [];
+	const dependencies = [];
+	const unowned = [];
+
+	for (const { lane, summary } of measured) {
+		const owned = { covered: 0, total: 0 };
+		const dependencyCounts = new Map();
+		const unownedCounts = new Map();
+
+		const files = Object.entries(summary).filter(
+			([filePath, counts]) => filePath !== "total" && counts.lines !== undefined,
+		);
+
+		for (const [filePath, counts] of files) {
+			const lines = counts.lines;
+			const classification = classifyFile(lane, filePath);
+			if (classification.kind === "owned") {
+				owned.covered += lines.covered;
+				owned.total += lines.total;
+			} else if (classification.kind === "dependency") {
+				addPackageLines(dependencyCounts, classification.package, lines);
+			} else {
+				addPackageLines(unownedCounts, classification.package, lines);
+			}
+		}
+
+		lanes.push({ lane, summary: { lines: owned } });
+		dependencies.push(...packageRows(lane, dependencyCounts));
+		unowned.push(...packageRows(lane, unownedCounts));
+	}
+
+	lanes.sort((left, right) => left.lane.localeCompare(right.lane));
+	dependencies.sort(
+		(left, right) => left.lane.localeCompare(right.lane) || left.package.localeCompare(right.package),
+	);
+	unowned.sort(
+		(left, right) => left.lane.localeCompare(right.lane) || left.package.localeCompare(right.package),
+	);
+
+	return { dependencies, measured: lanes, unowned };
 }
