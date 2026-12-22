@@ -269,6 +269,71 @@ describe("item lifecycle", () => {
 			expect(world.get(entity, Components.Items)!.items[0]!.amount).toBe(3);
 		});
 
+		it("should remove the requested GUID from a ground entity holding several items", async () => {
+			expect.assertions(4);
+
+			const entity = world.spawn(
+				Components.Items({
+					items: [potion("g1"), potion("g2")],
+					model: new Instance("Model"),
+				}),
+			) as AnyEntity;
+			pointer("g2", `${entity}`);
+			await flush();
+
+			const removed = removeItem(world, "g2");
+			const {items} = world.get(entity, Components.Items)!;
+
+			expect(removed?.guid).toBe("g2");
+			expect(world.contains(entity)).toBe(true);
+			expect(items.size()).toBe(1);
+			expect(items[0]!.guid).toBe("g1");
+		});
+
+		it("should answer undefined for a ground pointer whose GUID the entity does not hold", async () => {
+			expect.assertions(4);
+
+			const item = potion("g1", 3);
+			const entity = world.spawn(
+				Components.Items({ items: [item], model: new Instance("Model") }),
+			) as AnyEntity;
+			pointer("missing", `${entity}`);
+			await flush();
+
+			expect(removeItem(world, "missing")).toBeUndefined();
+			expect(world.contains(entity)).toBe(true);
+
+			const {items} = world.get(entity, Components.Items)!;
+
+			expect(items.size()).toBe(1);
+			expect(items[0]).toEqual(item);
+		});
+
+		it("should split a non-first ground stack without touching its siblings", async () => {
+			expect.assertions(8);
+
+			const entity = world.spawn(
+				Components.Items({
+					items: [potion("g1", 5), potion("g2", 5)],
+					model: new Instance("Model"),
+				}),
+			) as AnyEntity;
+			pointer("g2", `${entity}`);
+			await flush();
+
+			const removed = removeItem(world, "g2", 2);
+			const {items} = world.get(entity, Components.Items)!;
+
+			expect(removed?.amount).toBe(2);
+			expect(removed?.guid).never.toBe("g2");
+			expect(world.contains(entity)).toBe(true);
+			expect(items.size()).toBe(2);
+			expect(items[0]!.guid).toBe("g1");
+			expect(items[0]!.amount).toBe(5);
+			expect(items[1]!.guid).toBe("g2");
+			expect(items[1]!.amount).toBe(3);
+		});
+
 		it("should detach the tool of a removed item", async () => {
 			expect.assertions(2);
 

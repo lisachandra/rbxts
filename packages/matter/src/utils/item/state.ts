@@ -10,6 +10,7 @@ import type { ItemContainer, ItemHierarchyIds } from "../../items/types";
 import { itemEntityId, parseItemPointer } from "../itemPointer";
 import { storedItemPointers } from "./legacyPointers";
 import { getItemModel, isSameId } from "./lookup";
+import { getHeldItem } from "./mutation";
 import type { ItemPointers } from "./pointers";
 
 /**
@@ -245,63 +246,48 @@ export function removeItem(
 	itemPointers?: ItemPointers,
 ): N<Item> {
 	const pointers = itemPointers ?? storedItemPointers();
-	const pointer = parseItemPointer(pointers[guid]);
-	if (pointer === undefined) {
+	const held = getHeldItem(world, pointers, guid);
+	if (held === undefined) {
 		return undefined;
 	}
 
-	const { container: location, entityId } = pointer;
+	const targetItem = held.item;
+	const component = (
+		held.container !== undefined
+			? world.get(held.entityId, Components[held.container])
+			: world.get(held.entityId, Components.Items)
+	) as ItemContainer;
+	const amountToRemove =
+		amount !== undefined ? math.min(amount, targetItem.amount) : targetItem.amount;
+	const wholeStack = amountToRemove === targetItem.amount;
+	const isOnlyGroundItem = held.container === undefined && component.items.size() === 1;
 
 	let removedItem: N<Item>;
 
-	const removeItemFromContainer = (component: ItemContainer, targetItem: Item): void => {
-		const amountToRemove =
-			amount !== undefined ? math.min(amount, targetItem.amount) : targetItem.amount;
-		let newItems = component.items;
+	if (isOnlyGroundItem && wholeStack) {
+		world.despawn(held.entityId);
+		removedItem = targetItem;
+	} else {
+		const newItems = wholeStack
+			? component.items.filter((item) => item.guid !== guid)
+			: component.items.map((item) =>
+					item.guid === guid ? { ...item, amount: item.amount - amountToRemove } : item,
+				);
 
-		if (amountToRemove === targetItem.amount) {
-			newItems = newItems.filter((item) => item.guid !== guid);
-			removedItem = targetItem;
-		} else {
-			newItems = newItems.map((item) => {
-				return item.guid === guid
-					? { ...item, amount: item.amount - amountToRemove }
-					: item;
-			});
-			removedItem = {
-				...targetItem,
-				amount: amountToRemove,
-				guid: HttpService.GenerateGUID(false),
-			};
-		}
+		removedItem = wholeStack
+			? targetItem
+			: {
+					...targetItem,
+					amount: amountToRemove,
+					guid: HttpService.GenerateGUID(false),
+				};
 
 		world.insert(
-			entityId,
+			held.entityId,
 			component.patch({
 				items: newItems,
 			}),
 		);
-	};
-
-	if (location) {
-		const component: ItemContainer = world.get(entityId, Components[location])!;
-		const targetItem = component.items.find((item) => item.guid === guid);
-
-		if (targetItem) {
-			removeItemFromContainer(component, targetItem);
-		}
-	} else {
-		const component: ItemContainer = world.get(entityId, Components.Items)!;
-		const [targetItem] = component.items;
-
-		if (targetItem) {
-			if (amount !== undefined && amount < targetItem.amount) {
-				removeItemFromContainer(component, targetItem);
-			} else {
-				world.despawn(entityId);
-				removedItem = targetItem;
-			}
-		}
 	}
 
 	if (removedItem?.tool) {
