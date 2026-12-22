@@ -303,4 +303,43 @@ describe("useDocument", () => {
 		expect(await settle(scheduler, "Player_18")).toBe(true);
 		expect(useDocument(healthy, 18, rejoined).document).toBeDefined();
 	});
+
+	it("should drop a failed load that settles after the player left", async () => {
+		expect.assertions(6);
+
+		const kicks = new Array<string>();
+		const { store: failingStore } = createTestStore();
+		const failing = failingStore as unknown as dataforge.Store<CollectionData>;
+		const player = createMockPlayer("Player_19", kicks);
+		failingStore.close();
+
+		for (let round = 0; round < 2; round++) {
+			useDocument(failing, 19, player);
+			await drainFailure();
+		}
+
+		expect(kicks.size()).toBe(0);
+
+		player.Parent = undefined as never;
+		useDocument(failing, 19, player);
+		await drainFailure();
+
+		expect(kicks.size()).toBe(0);
+		expect(store.documents.Player_19).toBeUndefined();
+
+		const { scheduler, store: healthyStore } = createTestStore();
+		const healthy = healthyStore as unknown as dataforge.Store<CollectionData>;
+
+		/*
+		 * Restoring the handle models the next load for this discriminator without introducing a new
+		 * session identity, so the dropped departed failure is what lets it load.
+		 */
+		player.Parent = {} as Instance;
+
+		const nextSession = useDocument(healthy, 19, player);
+
+		expect(nextSession.document).toBeUndefined();
+		expect(await settle(scheduler, "Player_19")).toBe(true);
+		expect(useDocument(healthy, 19, player).document).toBeDefined();
+	});
 });

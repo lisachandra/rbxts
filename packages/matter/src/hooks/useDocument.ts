@@ -137,15 +137,27 @@ export function useDocument(
 				});
 			})
 			.catch((err: unknown) => {
-				const failed = budget.failures + 1;
-				budget.failures = failed;
-
 				/*
 				 * Clearing the sentinel is what makes the next call retry. Leaving it behind made the
 				 * discriminator permanently unusable: every later call saw the sentinel, concluded a
 				 * load was in flight, and started nothing (#76).
 				 */
 				delete store.documents[discriminator];
+
+				/*
+				 * A failure that settles after its player left belongs to a finished session: do not
+				 * count it against a later session or kick a departed player.
+				 */
+				if (player !== undefined && !player.Parent) {
+					Log.Warn(
+						`Document failed to load for Player: ${name} (${err}); player already left`,
+					);
+					releaseAttemptBudget(discriminator, budget);
+					return;
+				}
+
+				const failed = budget.failures + 1;
+				budget.failures = failed;
 
 				const exhausted = failed >= LOAD_ATTEMPT_LIMIT;
 				Log.Warn(
