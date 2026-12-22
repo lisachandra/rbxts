@@ -4,6 +4,7 @@ import {
 } from "@lisachandra/platform/teleporter";
 import { describe, expect, it } from "@rbxts/jest-globals";
 
+const POLICY = { attempts: 3, flood_delay: 5, retry_delay: 1 };
 const FRESH_STATE = { pending: false, playerPresent: true, retries: 0 };
 const TERMINAL_RESULTS = [
 	Enum.TeleportResult.GameFull,
@@ -61,5 +62,28 @@ describe("decideTeleportInitRetry", () => {
 			action: "retry",
 			delay: 2,
 		});
+	});
+
+	it("should stop without retrying for terminal and unexpected teleport results", () => {
+		expect.assertions(7);
+
+		for (const result of TERMINAL_RESULTS) {
+			expect(decideTeleportInitRetry(result, FRESH_STATE, POLICY)).toEqual({
+				action: "stop",
+				reason: "terminal",
+			});
+		}
+
+		expect(decideTeleportInitRetry(Enum.TeleportResult.Success, FRESH_STATE, POLICY)).toEqual({
+			action: "stop",
+			reason: "unexpected",
+		});
+		expect(
+			decideTeleportInitRetry(
+				{ Name: "FutureResult" } as unknown as Enum.TeleportResult,
+				FRESH_STATE,
+				POLICY,
+			),
+		).toEqual({ action: "stop", reason: "unexpected" });
 	});
 });
