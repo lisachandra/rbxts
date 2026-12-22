@@ -51,6 +51,21 @@ describe("makeListableType", () => {
 		expect(list.suggestions!(["ember"], executor)).toEqual(["Fire", "Ice"]);
 	});
 
+	it("should collapse duplicate suggestions from one input token to the first occurrence", () => {
+		expect.assertions(1);
+
+		const list = makeListableType(
+			"duplicates",
+			singleType<string>(
+				"word",
+				(text) => TransformResult.ok(text),
+				() => ["Fire", "Fire", "Ice", "Fire"],
+			),
+		);
+
+		expect(list.suggestions!(["ember"], executor)).toEqual(["Fire", "Ice"]);
+	});
+
 	it("should combine and deduplicate suggestions, and answer empty without a source suggester", () => {
 		expect.assertions(2);
 
