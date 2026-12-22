@@ -17,4 +17,17 @@ describe("classifyTeleportInitResult", () => {
 			expect(classifyTeleportInitResult(result)).toEqual({ kind: "terminal" });
 		}
 	});
+
+	it("should classify Flooded and Failure as retryable with their delay config keys", () => {
+		expect.assertions(2);
+
+		expect(classifyTeleportInitResult(Enum.TeleportResult.Flooded)).toEqual({
+			delay: "flood_delay",
+			kind: "retryable",
+		});
+		expect(classifyTeleportInitResult(Enum.TeleportResult.Failure)).toEqual({
+			delay: "retry_delay",
+			kind: "retryable",
+		});
+	});
 });

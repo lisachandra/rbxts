@@ -283,21 +283,34 @@ export function isValidTeleport(player: Player, logInvalid = true): TeleportVeri
 }
 
 /** How a `TeleportInitFailed` result should be handled by the teleport failure policy. */
-export type TeleportInitClassification = { kind: "terminal" } | { kind: "unexpected" };
+export type TeleportInitClassification =
+	| { kind: "terminal" }
+	| { kind: "unexpected" }
+	| { kind: "retryable"; delay: "flood_delay" | "retry_delay" };
 
 /**
  * Classifies a `TeleportInitFailed` result without retrying or halting.
  *
  * @remarks
  *   Pure so the classification matrix can be checked without a live `TeleportService`, whose
- *   failure signal the emulator cannot fire. Terminal expected failures are outcomes that should
- *   warn and stop rather than halt the server.
+ *   failure signal the emulator cannot fire. `Flooded` and `Failure` are retryable with their
+ *   configured delay keys; `GameFull`, `GameNotFound`, `GameEnded`, `Unauthorized`, and
+ *   `IsTeleporting` are terminal expected failures to warn and stop on; `Success` and unknown
+ *   values are unexpected and also stop.
  * @param result - The result reported by `TeleportService.TeleportInitFailed`.
  * @returns The classification for the result.
  */
 export function classifyTeleportInitResult(
 	result: Enum.TeleportResult,
 ): TeleportInitClassification {
+	if (result === Enum.TeleportResult.Flooded) {
+		return { delay: "flood_delay", kind: "retryable" };
+	}
+
+	if (result === Enum.TeleportResult.Failure) {
+		return { delay: "retry_delay", kind: "retryable" };
+	}
+
 	if (
 		result === Enum.TeleportResult.GameFull ||
 		result === Enum.TeleportResult.GameNotFound ||
