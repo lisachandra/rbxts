@@ -11,7 +11,13 @@ import { createSystemHarness, type SystemHarness } from "./systemHarness";
 
 const potionPath = ["Consumable", "Potion"] as unknown as ValidItemPath;
 
-function makePotion(guid: string) {
+function makePotion(guid: string): {
+	amount: number;
+	data: { healAmount: number };
+	guid: string;
+	id: ValidItemPath;
+	tool?: Tool;
+} {
 	return {
 		amount: 1,
 		data: { healAmount: 25 },
@@ -282,6 +288,63 @@ describe("server systems", () => {
 		expect(playerTool.Parent).toBeUndefined();
 
 		fixture.cleanup();
+	});
+
+	it("should clean up an NPC hotbar item's tool when the item is removed and re-added", () => {
+		expect.assertions(8);
+
+		definePotionItem();
+		const template = installPotionToolTemplate();
+		const previousWorld = store.world;
+		const previousSharedPointers = store.shared.getState("itemPointers");
+		const harness = createSystemHarness({ systemKey: "serverToolManager" });
+		store.shared.update({ itemPointers: () => ({}) });
+
+		const item = makePotion("guid-npc");
+		const npcEntity = harness.world.spawn(
+			Components.Hotbar({ equipped: "", items: [item], order: ["guid-npc"] }),
+		) as AnyEntity;
+		const npcFolder = new Instance("Folder");
+		npcFolder.Name = `${npcEntity}`;
+		npcFolder.Parent = store.hotbar;
+		harness.world.commitCommands();
+		harness.fire();
+
+		const createdTool = harness.world.get(npcEntity, Components.Hotbar)!.items[0]!.tool!;
+
+		expect(createdTool.Parent).toBe(npcFolder);
+
+		harness.world.insert(
+			npcEntity,
+			Components.Hotbar({ equipped: "", items: [], order: [] }),
+		);
+		harness.world.commitCommands();
+		harness.fire();
+
+		expect(harness.errors.size()).toBe(0);
+		expect(createdTool.Parent).toBeUndefined();
+		expect(item.tool).toBeUndefined();
+
+		harness.world.insert(
+			npcEntity,
+			Components.Hotbar({ equipped: "", items: [item], order: ["guid-npc"] }),
+		);
+		harness.world.commitCommands();
+		harness.fire();
+
+		const restoredItem = harness.world.get(npcEntity, Components.Hotbar)!.items[0]!;
+
+		expect(restoredItem.tool).toBeDefined();
+		expect(restoredItem.tool).never.toBe(createdTool);
+		expect(restoredItem.tool?.Parent).toBe(npcFolder);
+		expect(restoredItem.tool?.GetAttribute("guid")).toBe("guid-npc");
+
+		harness.world.despawn(npcEntity);
+		harness.close();
+		store.world = previousWorld;
+		store.shared.update({ itemPointers: () => previousSharedPointers });
+		npcFolder.Destroy();
+		template.cleanup();
 	});
 
 	it("should initialize hotbar equipment and react to tool child events", async () => {
