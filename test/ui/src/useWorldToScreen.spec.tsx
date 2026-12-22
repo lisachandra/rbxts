@@ -290,5 +290,48 @@ describe("useWorldToScreen", () => {
 
 			unmount();
 		});
+
+		it("should recompute the projection when the px context function changes", () => {
+			expect.assertions(5);
+
+			const [position] = createBinding(aheadOf(10));
+			const [size] = createBinding(new Vector2(100, 100));
+			const doublePx = ((value: number) => value * 2) as PxWithMethods;
+			let resultBinding: undefined | ReturnType<typeof useWorldToScreen>;
+
+			function TestComponent() {
+				resultBinding = useWorldToScreen(position, size);
+				return <></>;
+			}
+
+			const { rerender, unmount } = render(
+				<AppContext.Provider value={contextValue}>
+					<TestComponent />
+				</AppContext.Provider>,
+			);
+
+			const initial = resultBinding!.getValue();
+
+			expect(initial.onScreen).toBe(true);
+
+			rerender(
+				<AppContext.Provider value={{ px: doublePx, screen, viewport }}>
+					<TestComponent />
+				</AppContext.Provider>,
+			);
+
+			const updated = resultBinding!.getValue();
+
+			expect(math.abs(updated.size.X.Offset - initial.size.X.Offset * 2)).toBeLessThanOrEqual(
+				4,
+			);
+			expect(math.abs(updated.size.Y.Offset - initial.size.Y.Offset * 2)).toBeLessThanOrEqual(
+				4,
+			);
+			expect(updated.position.X.Offset).toBe(initial.position.X.Offset);
+			expect(updated.position.Y.Offset).toBe(initial.position.Y.Offset);
+
+			unmount();
+		});
 	});
 });

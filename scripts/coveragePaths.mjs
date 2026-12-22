@@ -43,6 +43,9 @@
  *
  * `repository` folds every measured lane's owned counts, so it keeps holding as lanes come and go;
  * a lane floor disappears the day that lane stops reporting — as a failure, per `checkFloors`.
+ *
+ * On 2026-12-23, #120 raised `ui` from `99` to `99.02` (`203/205` lines) when its new
+ * `useWorldToScreen` recompute lines were covered by regression specs.
  */
 export const FLOORS = new Map([
 	["core", 90.26],
@@ -52,7 +55,7 @@ export const FLOORS = new Map([
 	["react-router", 100],
 	["react-template", 91.45],
 	["repository", 90.4],
-	["ui", 99],
+	["ui", 99.02],
 ]);
 
 /**
