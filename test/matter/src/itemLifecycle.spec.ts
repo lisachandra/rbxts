@@ -67,6 +67,10 @@ async function flush(): Promise<void> {
 	await Promise.delay(0.02);
 }
 
+function divide(numerator: number, denominator: number): number {
+	return numerator / denominator;
+}
+
 describe("item lifecycle", () => {
 	let world: World;
 
@@ -192,6 +196,55 @@ describe("item lifecycle", () => {
 	});
 
 	describe("removeItem", () => {
+		it("should reject a zero amount without mutating a live stack or minting an item", async () => {
+			expect.assertions(4);
+
+			const item = potion("g1", 5);
+			const entity = spawnInventory(world, [item]);
+			pointer("g1", `${entity}_Inventory`);
+			await flush();
+
+			const removed = removeItem(world, "g1", 0);
+			const { items } = world.get(entity, Components.Inventory)!;
+
+			expect(removed).toBeUndefined();
+			expect(world.contains(entity)).toBe(true);
+			expect(items.size()).toBe(1);
+			expect(items[0]).toEqual(item);
+		});
+
+		it("should reject negative and NaN amounts against a live stack", () => {
+			expect.assertions(5);
+
+			const item = potion("g1", 5);
+			const entity = spawnInventory(world, [item]);
+			const pointers = { g1: `${entity}_Inventory` };
+			// roblox-ts has no global `NaN`; dividing a runtime zero by zero produces the same value.
+			const notANumber = divide(0, 0);
+
+			expect(removeItem(world, "g1", -1, pointers)).toBeUndefined();
+			expect(removeItem(world, "g1", notANumber, pointers)).toBeUndefined();
+			expect(world.contains(entity)).toBe(true);
+
+			const { items } = world.get(entity, Components.Inventory)!;
+
+			expect(items.size()).toBe(1);
+			expect(items[0]).toEqual(item);
+		});
+
+		it("should clamp an amount above the stack to the whole stack", () => {
+			expect.assertions(3);
+
+			const entity = spawnInventory(world, [potion("g1", 3)]);
+			const removed = removeItem(world, "g1", 100, {
+				g1: `${entity}_Inventory`,
+			});
+
+			expect(removed?.guid).toBe("g1");
+			expect(removed?.amount).toBe(3);
+			expect(world.get(entity, Components.Inventory)!.items.size()).toBe(0);
+		});
+
 		it("should remove a whole stack from an inventory", async () => {
 			expect.assertions(2);
 

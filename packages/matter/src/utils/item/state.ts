@@ -9,7 +9,7 @@ import type { ValidItemPath } from "../../items/definitions";
 import type { ItemContainer, ItemHierarchyIds } from "../../items/types";
 import { storedItemPointers } from "./legacyPointers";
 import { getItemModel, isSameId } from "./lookup";
-import { getHeldItem } from "./mutation";
+import { getHeldItem, isValidItemAmount } from "./mutation";
 import type { ItemPointers } from "./pointers";
 
 /**
@@ -160,7 +160,7 @@ export function moveItem(
 		return;
 	}
 
-	const {item} = held;
+	const { item } = held;
 	const entityIdForGuid = held.entityId;
 	/*
 	 * No array cast: `World.get` answers a `LuaTuple`, and casting it to a tuple type makes roblox-ts
@@ -225,11 +225,16 @@ export function moveItem(
 /**
  * Removes an item by GUID, optionally specifying the amount to remove.
  *
+ * @remarks
+ *   A provided amount must satisfy `isValidItemAmount` (at least 1; `NaN` fails the check). Invalid
+ *   amounts return `undefined` before pointer lookup or any world/GUID mutation. An omitted amount
+ *   removes the full stack; legal amounts above the stack are clamped to it.
  * @param world - The Matter world instance.
  * @param guid - The GUID of the item to remove.
  * @param amount - The amount to remove (defaults to the item's full amount).
  * @param itemPointers - The owning GUID-to-pointer map; omitted only by legacy callers.
- * @returns The removed item object, or undefined if not found.
+ * @returns The removed item object, or undefined when the amount is invalid or the item is not
+ *   found.
  */
 export function removeItem(
 	world: World,
@@ -237,6 +242,10 @@ export function removeItem(
 	amount?: number,
 	itemPointers?: ItemPointers,
 ): N<Item> {
+	if (amount !== undefined && !isValidItemAmount(amount)) {
+		return undefined;
+	}
+
 	const pointers = itemPointers ?? storedItemPointers();
 	const held = getHeldItem(world, pointers, guid);
 	if (held === undefined) {
