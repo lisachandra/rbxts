@@ -36,9 +36,18 @@
 			"name": "matter-replication",
 			"notes": "Order is a dependency and same-file serialization statement. #110 touches network/builtins/itemList.ts only. #108 and #109 both touch network/builtins/item.ts, so they run in sequence; #108 (bounded serdes lookup) is independent, #109 (private-key path matching) follows it on the same file. #113 and #112 both touch systems/server/item/itemManager.ts, so #113 (drop pointer map) runs before #112 (packet guards). #114 touches systems/server/item/toolManager.ts and hotbarManager.ts. The whole batch is gated --after matter-item-seam because the unlanded matter-item-seam integration (PR #107) changes itemManager.ts, hotbarManager.ts, state.ts, and item code; do not run beside that batch. It touches no hook files used by matter-hooks and no scripts/ files used by coverage-floor-followup.",
 			"title": "matter: item replication and item packets"
+		},
+		{
+			"issues": [
+				"111",
+				"115"
+			],
+			"name": "matter-hooks",
+			"notes": "Order 111 -> 115 is serialization only; both touch packages/matter hooks but different files (hooks/useDocument.ts and hooks/useThrottle.ts). Neither file is changed by the unlanded matter-item-seam integration, and this batch touches no item/network/system file, so it can run as a parallel lane beside matter-item-seam. No overlap with matter-replication or coverage-floor-followup.",
+			"title": "matter: document and throttle hook cleanup"
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-22T11:37:58.480Z",
+	"updatedAt": "2026-12-22T11:38:19.444Z",
 	"version": 3
 }
