@@ -5,7 +5,8 @@
 				"85",
 				"92",
 				"93",
-				"97"
+				"97",
+				"103"
 			],
 			"name": "matter-item-seam",
 			"notes": "Order is a dependency statement, not a preference. #85 is a prefactor: it makes state.ts's pointer-reading functions take the map as an argument instead of reaching for store.shared. #92 then fixes item selection in the same file — it will resolve items through the seam #85 introduces, so running it first would mean two edits to the same lines and a conflict on rebase. #93 follows because it touches itemManager.ts only, which neither of the others opens. #97 is appended last: it touches packages/matter/src/systems/server/network/replicationManager.ts only, which none of the other three opens. All four touch packages/matter, and #85 and #92 both touch utils/item/state.ts: this batch is serialized internally by position and must not run beside any other batch that touches that file. #94/#95 (repo-hygiene) and #89 (coverage-policy) touch no packages/ file, so there is no file overlap with those batches; all four members are blocked by #96 until repo-hygiene lands the lint fix, so this batch stays GATED until then.",
@@ -22,6 +23,6 @@
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-22T05:30:24.831Z",
+	"updatedAt": "2026-12-22T06:21:39.543Z",
 	"version": 3
 }
