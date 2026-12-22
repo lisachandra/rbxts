@@ -21,6 +21,8 @@ const missingSerdesPath = ["MissingSerdes", "Leaf"] as unknown as ValidItemPath;
 const inheritedSerdesPath = ["InheritedSerdes", "Leaf"] as unknown as ValidItemPath;
 const categoryPrivatePath = ["PrivateCategoryRoot", "Blades", "Dagger"] as unknown as ValidItemPath;
 const categoryPublicPath = ["PrivateCategoryRoot", "Blades", "Axe"] as unknown as ValidItemPath;
+const leafPrivatePath = ["PrivateLeafPrivateRoot", "Tools", "Blade"] as unknown as ValidItemPath;
+const leafPublicPath = ["PrivateLeafPublicRoot", "Other", "Blade"] as unknown as ValidItemPath;
 
 defineItems({
 	InheritedSerdes: {
@@ -45,6 +47,31 @@ defineItems({
 					Dagger: {
 						defaultData: { damage: 10, durability: 100 },
 						privateKeys: ["durability"],
+						serdes: privateSerdes as never,
+					},
+				},
+			},
+		},
+	},
+	PrivateLeafPrivateRoot: {
+		children: {
+			Tools: {
+				children: {
+					Blade: {
+						defaultData: { damage: 7, durability: 80 },
+						privateKeys: ["durability"],
+						serdes: privateSerdes as never,
+					},
+				},
+			},
+		},
+	},
+	PrivateLeafPublicRoot: {
+		children: {
+			Other: {
+				children: {
+					Blade: {
+						defaultData: { damage: 9, durability: 90 },
 						serdes: privateSerdes as never,
 					},
 				},
@@ -192,5 +219,22 @@ describe("item replication private keys", () => {
 
 		expect(decodePrivatePayload(dagger.items[0]!)).toEqual({ damage: 10 });
 		expect(decodePrivatePayload(axe.items[0]!)).toEqual({ damage: 5, durability: 50 });
+	});
+
+	it("should not strip keys from an item that only shares a leaf segment with a private definition", () => {
+		expect.assertions(2);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1, "guid-2": 2 });
+		const privateBlade = serializeList(
+			[makeItem(leafPrivatePath, { damage: 7, durability: 80 }, 1, "guid-1")],
+			reader,
+		);
+		const publicBlade = serializeList(
+			[makeItem(leafPublicPath, { damage: 9, durability: 90 }, 1, "guid-2")],
+			reader,
+		);
+
+		expect(decodePrivatePayload(privateBlade.items[0]!)).toEqual({ damage: 7 });
+		expect(decodePrivatePayload(publicBlade.items[0]!)).toEqual({ damage: 9, durability: 90 });
 	});
 });
