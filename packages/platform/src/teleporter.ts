@@ -283,10 +283,12 @@ export function isValidTeleport(player: Player, logInvalid = true): TeleportVeri
 }
 
 /** How a `TeleportInitFailed` result should be handled by the teleport failure policy. */
-export type TeleportInitClassification =
-	| { kind: "terminal" }
-	| { kind: "unexpected" }
-	| { kind: "retryable"; delay: "flood_delay" | "retry_delay" };
+export interface TeleportInitClassification {
+	/** Which configured delay applies before retrying; present only for retryable results. */
+	delay?: "flood_delay" | "retry_delay";
+	/** Outcome family: retryable, terminal expected, or unexpected. */
+	kind: "retryable" | "terminal" | "unexpected";
+}
 
 /**
  * Classifies a `TeleportInitFailed` result without retrying or halting.

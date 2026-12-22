@@ -30,4 +30,15 @@ describe("classifyTeleportInitResult", () => {
 			kind: "retryable",
 		});
 	});
+
+	it("should classify Success and unknown teleport results as unexpected", () => {
+		expect.assertions(2);
+
+		expect(classifyTeleportInitResult(Enum.TeleportResult.Success)).toEqual({
+			kind: "unexpected",
+		});
+		expect(
+			classifyTeleportInitResult({ Name: "FutureResult" } as unknown as Enum.TeleportResult),
+		).toEqual({ kind: "unexpected" });
+	});
 });
