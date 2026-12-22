@@ -42,7 +42,8 @@ export interface ItemDefinitionConfig<TData extends object = object> {
 	privateKeys?: Array<string>;
 	/**
 	 * Serializer/deserializer for the item's data payload. Defines which fields are replicated over
-	 * the network.
+	 * the network. A leaf may omit this to use an ancestor's `serdes`; if neither exists,
+	 * replicating or decoding non-empty item data halts via `Log.Fatal`.
 	 */
 	serdes?: Serializer<TData>;
 }
