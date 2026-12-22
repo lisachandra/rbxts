@@ -486,4 +486,32 @@ describe("server item system drop pointers", () => {
 
 		cleanupDrop(setup);
 	});
+
+	it("should map the original GUID to the spawned ground entity when dropping a whole stack", () => {
+		expect.assertions(6);
+
+		const setup = setUpDrop([potion("g-drop", 4), potion("g-keep", 2)], {
+			"g-drop": 1,
+			"g-keep": 2,
+		});
+		dropItemPacket(setup, 4, 1);
+		setup.harness.fire();
+
+		const ground = groundItems(setup);
+		const inventory = setup.harness.world.get(setup.entity, Components.Inventory)!;
+		const groundItem = ground[0]!.item;
+		const groundEntityId = ground[0]!.entityId;
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(ground.size()).toBe(1);
+		expect(groundItem.guid).toBe("g-drop");
+		expect(groundItem.amount).toBe(4);
+		expect(inventory.items).toEqual([potion("g-keep", 2)]);
+		expect(setup.crate.state.itemPointers).toEqual({
+			"g-drop": `${groundEntityId}`,
+			"g-keep": `${setup.entity}_Inventory`,
+		});
+
+		cleanupDrop(setup);
+	});
 });
