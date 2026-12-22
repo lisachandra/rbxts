@@ -13,17 +13,19 @@
 		},
 		{
 			"issues": [
-				"89"
+				"89",
+				"80"
 			],
 			"name": "coverage-policy",
-			"notes": "Alone in the batch. Touches scripts/coveragePaths.mjs, scripts/coveragePaths.test.mjs and docs/agents/coverage.md only — no packages/ file and no test/ lane, so it overlaps nothing in matter-item-seam or repo-hygiene and runs as a parallel lane. #80 is deliberately NOT in this batch: it is ready-for-human because it is a policy choice about attribution, and this batch must not silently settle it.",
+			"notes": "Order 89 -> 80. Both touch scripts/coveragePaths.mjs, scripts/coveragePaths.test.mjs and docs/agents/coverage.md; #80 also touches scripts/coverage.mjs. They are serialized by position in this batch because #80 re-cuts the floors and replaces the attribution arithmetic #89 reorganizes. No packages/ file and no test/ lane, so there is no overlap with matter-item-seam or repo-hygiene; the batch runs as a parallel lane. #80 was relabeled ready-for-agent after the attribution decision, so the earlier exclusion no longer applies.",
 			"title": "repo: one home per coverage floor"
 		},
 		{
 			"issues": [
 				"96",
 				"94",
-				"95"
+				"95",
+				"98"
 			],
 			"name": "repo-hygiene",
 			"notes": "Run order is urgency, not preference. #96 first: main is red on pnpm lint, which fails the CI lint job, and the test job declares needs: [lint] — so no suite runs at all until #96 lands. Every other batch in the queue is blocked from being validated for the same reason. #94 second: it touches patches/README.md only. #95 third: .github/workflows/release.yaml and docs/agents/release.md only. No file overlap among the three. #96 and #95 both touch docs/agents/release.md — #96 corrects the changelog fixed-point claim, #95 states the new release test-gate behaviour — so they are serialized by position within this batch and this batch must not run beside another batch that edits that file.",
@@ -31,6 +33,6 @@
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-18T09:45:27.658Z",
+	"updatedAt": "2026-12-22T02:25:07.208Z",
 	"version": 3
 }
