@@ -114,7 +114,12 @@ function updateItemPointers(world: World, crate: Crate<ClientState>): void {
 
 	for (const name of ["Inventory", "Hotbar", "Items"] as const) {
 		for (const [entityId, record] of world.queryChanged(Components[name])) {
-			newItemPointers = foldItemPointers(newItemPointers, entityId, name, record, true);
+			/*
+			 * Use the shared cleanup policy. The replicated Items payload omits the server-only
+			 * `moved` flag, but pointer-equality cleanup only drops pointers still naming the removed
+			 * component, so a destination record safely re-points moved items in either fold order.
+			 */
+			newItemPointers = foldItemPointers(newItemPointers, entityId, name, record, false);
 		}
 
 		updateToolReferences(world, state, name);

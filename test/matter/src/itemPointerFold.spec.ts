@@ -20,6 +20,121 @@ function removedInventory(guid: string): ChangeRecord<ItemComponent> {
 }
 
 describe("item pointer fold", () => {
+	it("should clear stale pointers after a client item component is removed", () => {
+		expect.assertions(6);
+
+		const entityId = 1 as AnyEntity;
+		const items = Components.Items({ items: [potion("g1")], model: new Instance("Model") });
+		const addedItems = foldItemPointers({}, entityId, "Items", { new: items }, false);
+
+		expect(addedItems).toEqual({ g1: "1" });
+		expect(
+			foldItemPointers(
+				{ ...addedItems, other: "9_Inventory" },
+				entityId,
+				"Items",
+				{
+					old: items,
+				},
+				false,
+			),
+		).toEqual({ other: "9_Inventory" });
+
+		const hotbar = Components.Hotbar({
+			equipped: "",
+			items: [potion("g2")],
+			order: [],
+		});
+		const addedHotbar = foldItemPointers({}, entityId, "Hotbar", { new: hotbar }, false);
+
+		expect(addedHotbar).toEqual({ g2: "1_Hotbar" });
+		expect(foldItemPointers(addedHotbar, entityId, "Hotbar", { old: hotbar }, false)).toEqual(
+			{},
+		);
+
+		const inventory = Components.Inventory({ items: [potion("g3")] });
+		const addedInventory = foldItemPointers(
+			{},
+			entityId,
+			"Inventory",
+			{ new: inventory },
+			false,
+		);
+
+		expect(addedInventory).toEqual({ g3: "1_Inventory" });
+		expect(
+			foldItemPointers(addedInventory, entityId, "Inventory", { old: inventory }, false),
+		).toEqual({});
+	});
+
+	it("should keep a moved item's destination pointer when its old component is removed in either record order", () => {
+		expect.assertions(2);
+
+		const source: ChangeRecord<ItemComponent> = {
+			old: Components.Inventory({ items: [potion("g1")] }),
+		};
+		const destination: ChangeRecord<ItemComponent> = {
+			new: Components.Hotbar({
+				equipped: "",
+				items: [potion("g1")],
+				order: [],
+			}),
+		};
+		const pointers = { g1: "1_Inventory" };
+
+		const sourceFirst = foldItemPointers(
+			foldItemPointers(pointers, 1 as AnyEntity, "Inventory", source, false),
+			2 as AnyEntity,
+			"Hotbar",
+			destination,
+			false,
+		);
+		const destinationFirst = foldItemPointers(
+			foldItemPointers(pointers, 2 as AnyEntity, "Hotbar", destination, false),
+			1 as AnyEntity,
+			"Inventory",
+			source,
+			false,
+		);
+
+		expect(sourceFirst).toEqual({ g1: "2_Hotbar" });
+		expect(destinationFirst).toEqual({ g1: "2_Hotbar" });
+	});
+
+	it("should keep a server-moved ground pointer when its destination record arrives", () => {
+		expect.assertions(2);
+
+		const source: ChangeRecord<ItemComponent> = {
+			old: Components.Items({
+				items: [potion("g1")],
+				model: new Instance("Model"),
+				moved: true,
+			}),
+		};
+		const destination: ChangeRecord<ItemComponent> = {
+			new: Components.Inventory({ items: [potion("g1")] }),
+		};
+		const pointers = { g1: "1" };
+
+		const sourceFirst = foldItemPointers(
+			foldItemPointers(pointers, 1 as AnyEntity, "Items", source, false),
+			2 as AnyEntity,
+			"Inventory",
+			destination,
+			false,
+		);
+		const destinationFirst = foldItemPointers(
+			foldItemPointers(pointers, 2 as AnyEntity, "Inventory", destination, false),
+			1 as AnyEntity,
+			"Items",
+			source,
+			false,
+		);
+
+		expect(sourceFirst).toEqual({ g1: "2_Inventory" });
+		expect(destinationFirst).toEqual({ g1: "2_Inventory" });
+	});
+
 	it("should add a pointer for an added item without mutating the input", () => {
 		expect.assertions(3);
 
@@ -115,7 +230,7 @@ describe("item pointer fold", () => {
 		expect(foldItemPointers(pointers, entityId, "Items", unmovedRecord, false)).toEqual({});
 	});
 
-	it("should honor the caller's removed-pointer policy", () => {
+	it("should prune removed-component pointers unless the caller explicitly preserves them", () => {
 		expect.assertions(2);
 
 		const entityId = 1 as AnyEntity;
@@ -124,7 +239,8 @@ describe("item pointer fold", () => {
 			old: Components.Inventory({ items: [potion("g1")] }),
 		};
 
-		expect(foldItemPointers(pointers, entityId, "Inventory", record, true)).toBe(pointers);
+		// Both item systems use false; true remains an explicit opt-out from removal cleanup.
 		expect(foldItemPointers(pointers, entityId, "Inventory", record, false)).toEqual({});
+		expect(foldItemPointers(pointers, entityId, "Inventory", record, true)).toBe(pointers);
 	});
 });

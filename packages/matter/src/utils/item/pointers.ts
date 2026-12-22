@@ -15,20 +15,23 @@ export type ItemComponentName = "Items" | "Hotbar" | "Inventory";
 export type ItemComponent = Components["Items"] | Components["Hotbar"] | Components["Inventory"];
 
 /**
- * Removes the pointers for the items that belonged to a removed item component.
+ * Removes the pointers for a removed item component.
  *
  * @remarks
  *   A ground entity whose items were moved keeps its pointers because the receiving component
- *   re-points them; every other removed component drops the pointers its previous items owned. This
- *   is the pure rule shared by {@link foldItemPointers} and the compatibility `cleanItemPointers`
- *   wrapper, which additionally destroys a removed ground model.
+ *   re-points them. When an owner pointer is supplied, entries that still name that removed
+ *   component are pruned while entries already re-pointed at another container are left alone; this
+ *   keeps cleanup order-safe. The legacy two-argument wrapper has no entity identity, so it removes
+ *   pointers for every item the component previously listed.
  * @param record - The component change record.
  * @param itemPointers - The GUID-to-pointer map to clean.
+ * @param ownerPointer - The encoded pointer of the removed component, when known.
  * @returns The cleaned map; the input is not mutated.
  */
 export function cleanRemovedComponentPointers(
 	record: ChangeRecord<ItemComponent>,
 	itemPointers: ItemPointers,
+	ownerPointer?: string,
 ): ItemPointers {
 	const previous = record.old;
 
@@ -38,6 +41,10 @@ export function cleanRemovedComponentPointers(
 
 	if (isComponent(previous, "Items") && previous.moved === true) {
 		return itemPointers;
+	}
+
+	if (ownerPointer !== undefined) {
+		return removePointersForComponent(itemPointers, ownerPointer);
 	}
 
 	return removeItemPointers(itemPointers, previous.items);
@@ -56,9 +63,11 @@ export function cleanRemovedComponentPointers(
  * @param entityId - The entity that owns the changed component.
  * @param componentName - The component whose change record is being folded.
  * @param record - The component change record from Matter.
- * @param preserveRemovedPointers - When true, removal records leave the map untouched (the client
- *   policy because replicated `Items` payloads do not carry the server-side `moved` flag); when
- *   false, removals apply the `moved`/cleanup rule.
+ * @param preserveRemovedPointers - When false (both built-in item systems), removal records prune
+ *   pointers that still name the removed component while leaving pointers already re-pointed at
+ *   another container intact; the client can use the same rule despite replicated `Items` payloads
+ *   omitting `moved` because the pointer-equality guard is order-safe. When true, removal records
+ *   leave the map untouched (an explicit opt-out for callers that want cleanup deferred).
  * @returns The folded map; the input is not mutated.
  */
 export function foldItemPointers(
@@ -84,7 +93,11 @@ export function foldItemPointers(
 			return itemPointers;
 		}
 
-		return cleanRemovedComponentPointers(record, itemPointers);
+		return cleanRemovedComponentPointers(
+			record,
+			itemPointers,
+			encodeItemPointer(entityId, componentName),
+		);
 	}
 
 	if (equals(nextComponent.items, previous.items)) {
@@ -150,6 +163,24 @@ function removeItemPointers(itemPointers: ItemPointers, items: Array<Item>): Ite
 	const updated: ItemPointers = {};
 	for (const [guid, pointer] of pairs(itemPointers)) {
 		if (removedGuids[guid] !== undefined) {
+			changed = true;
+			continue;
+		}
+
+		updated[guid] = pointer;
+	}
+
+	return changed ? updated : itemPointers;
+}
+
+function removePointersForComponent(
+	itemPointers: ItemPointers,
+	componentPointer: string,
+): ItemPointers {
+	let changed = false;
+	const updated: ItemPointers = {};
+	for (const [guid, pointer] of pairs(itemPointers)) {
+		if (pointer === componentPointer) {
 			changed = true;
 			continue;
 		}
