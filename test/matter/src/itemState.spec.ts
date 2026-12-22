@@ -183,5 +183,29 @@ describe("item state helpers", () => {
 
 			expect(findNearestItem(world, rockPath, gameObject)).toBeUndefined();
 		});
+
+		it("should skip ground entities already in knownPoints and return the nearest remaining match", () => {
+			expect.assertions(3);
+
+			const gameObject = positionedModel(new Vector3(0, 0, 0));
+			const knownModel = positionedModel(new Vector3(5, 0, 0));
+			const known = world.spawn(
+				Components.Items({ items: [rock("g-known")], model: knownModel }),
+			) as AnyEntity;
+			const farModel = positionedModel(new Vector3(20, 0, 0));
+			const far = world.spawn(
+				Components.Items({ items: [rock("g-far")], model: farModel }),
+			) as AnyEntity;
+			const knownPoints = { [known]: knownModel.GetPivot().Position } as Record<
+				AnyEntity,
+				Vector3
+			>;
+
+			const result = findNearestItem(world, rockPath, gameObject, knownPoints);
+
+			expect(result?.entityId).toBe(far);
+			expect(result?.magnitude).toBe(20);
+			expect(result?.position).toEqual(new Vector3(20, 0, 0));
+		});
 	});
 });
