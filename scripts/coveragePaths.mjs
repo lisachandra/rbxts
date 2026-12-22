@@ -35,18 +35,23 @@
  * `#75`–`#77` fixes had lowered those floors when `hooks/useDocument.ts` grew, and under attribution
  * that file belongs to `matter` and is only a dependency row in `platform` and `ui`.
  *
+ * The floors were raised again on 2026-12-22 after the lane specs landed, to the measured owned-only
+ * values. `repository` crossed the 90% destination (`4603/5097` lines); `demo` and `matter` remain
+ * below 90% (`85.08%` and `89.93%`), with the bootstrap entry scripts and r-engine parity gaps as
+ * the remaining uncovered lines.
+ *
  * `repository` folds every measured lane's owned counts, so it keeps holding as lanes come and go;
  * a lane floor disappears the day that lane stops reporting — as a failure, per `checkFloors`.
  */
 export const FLOORS = new Map([
-	["core", 31.73],
-	["demo", 4.57],
-	["matter", 36.86],
-	["platform", 42.13],
-	["react-router", 54.35],
-	["react-template", 33.33],
-	["repository", 33.82],
-	["ui", 68.16],
+	["core", 90.26],
+	["demo", 85.08],
+	["matter", 89.93],
+	["platform", 94.04],
+	["react-router", 100],
+	["react-template", 91.45],
+	["repository", 90.31],
+	["ui", 99],
 ]);
 
 /**
