@@ -21,10 +21,10 @@ Upstream: `@lisachandra/constant` (catalog `0.3.0`; `patchedDependencies` key is
 pinned).
 
 1. The published `0.3.0` package ships only compiled `out/`, built with `roblox-ts v3.0.0`. This patch
-   rebuilds all 22 `out/` files with `@isentinel/roblox-ts v4.0.11` (21 compiler-banner swaps) and
-   adds repository-authored validation changes that do not exist in the published output. The guards
-   have not been upstreamed; this repository has no newer `@lisachandra/constant` release containing
-   them.
+   rebuilds the 20 existing `out/` files with `@isentinel/roblox-ts v4.0.11` and adds the two new
+   `replicationValidation` files (22 files total), plus repository-authored validation changes that
+   do not exist in the published output. The guards have not been upstreamed; this repository has
+   no newer `@lisachandra/constant` release containing them.
 2. Adds `out/replicationValidation.luau` with `isBoundedSerializedConstant`, `isBoundedConstantUpdate`,
    and `isBoundedRegistration`: allowed-key checks, UTF-8 text bounds, finite numbers, dense arrays
    for tagged values, serialized-value bounds, a 128-definition registration cap, unique definition
