@@ -16,8 +16,11 @@ import { component } from "@rbxts/matter";
 import createSerializer, { type u16 } from "@rbxts/serio";
 
 const inheritedSerdes = createSerializer<{ damage?: u16 }>();
+const privateSerdes = createSerializer<{ damage?: u16; durability?: u16; secret?: u16 }>();
 const missingSerdesPath = ["MissingSerdes", "Leaf"] as unknown as ValidItemPath;
 const inheritedSerdesPath = ["InheritedSerdes", "Leaf"] as unknown as ValidItemPath;
+const categoryPrivatePath = ["PrivateCategoryRoot", "Blades", "Dagger"] as unknown as ValidItemPath;
+const categoryPublicPath = ["PrivateCategoryRoot", "Blades", "Axe"] as unknown as ValidItemPath;
 
 defineItems({
 	InheritedSerdes: {
@@ -31,6 +34,23 @@ defineItems({
 			Leaf: { defaultData: { weight: 1 } },
 		},
 	},
+	PrivateCategoryRoot: {
+		children: {
+			Blades: {
+				children: {
+					Axe: {
+						defaultData: { damage: 5, durability: 50 },
+						serdes: privateSerdes as never,
+					},
+					Dagger: {
+						defaultData: { damage: 10, durability: 100 },
+						privateKeys: ["durability"],
+						serdes: privateSerdes as never,
+					},
+				},
+			},
+		},
+	},
 });
 
 const TestListComponent = component<{ items: Array<Item> }>("ItemSerdesTestList", { items: [] });
@@ -40,6 +60,19 @@ interface TestPayload {
 }
 interface TestComponent {
 	items: Array<Item>;
+}
+
+interface PrivateTestData {
+	damage?: number;
+	durability?: number;
+	secret?: number;
+}
+
+function decodePrivatePayload(serializedItem: ItemData): Partial<PrivateTestData> {
+	return privateSerdes.deserialize({
+		blobs: (serializedItem as { blobs?: Array<defined> }).blobs,
+		buf: (serializedItem as { buf?: buffer }).buf,
+	}) as Partial<PrivateTestData>;
 }
 
 function makeItem(
@@ -140,5 +173,24 @@ describe("item replication serdes lookup", () => {
 		expect(() => deserializeList([{ ...encoded, id: unknownId }], reader)).toThrow(
 			"Replicated ID for Item is nil",
 		);
+	});
+});
+
+describe("item replication private keys", () => {
+	it("should strip private keys only from the matching path and keep a category sibling's keys", () => {
+		expect.assertions(2);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1, "guid-2": 2 });
+		const dagger = serializeList(
+			[makeItem(categoryPrivatePath, { damage: 10, durability: 100 }, 1, "guid-1")],
+			reader,
+		);
+		const axe = serializeList(
+			[makeItem(categoryPublicPath, { damage: 5, durability: 50 }, 1, "guid-2")],
+			reader,
+		);
+
+		expect(decodePrivatePayload(dagger.items[0]!)).toEqual({ damage: 10 });
+		expect(decodePrivatePayload(axe.items[0]!)).toEqual({ damage: 5, durability: 50 });
 	});
 });

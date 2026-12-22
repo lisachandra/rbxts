@@ -37,7 +37,11 @@ export interface ItemDefinitionConfig<TData extends object = object> {
 	 * Keys to exclude from network replication (kept server-side only). These will be set in
 	 * `privateDefinitions`.
 	 *
-	 * Example: `["durability", "secretData"]`.
+	 * @remarks
+	 *   A definition applies to its exact item path and to every descendant path, matched segment
+	 *   by segment from the root; an unrelated item that only shares a name segment is not
+	 *   affected. When more than one definition matches an item, the union of their keys is
+	 *   stripped. Example: `["durability", "secretData"]`.
 	 */
 	privateKeys?: Array<string>;
 	/**

@@ -59,6 +59,22 @@ function findItemSerdes<T>(itemId: ValidItemPath): Serializer<T> {
 	return dataSerdes;
 }
 
+/**
+ * Returns true when a private definition at `definitionPath` applies to an item at `itemPath`.
+ * Paths are compared segment by segment from the root, so a definition matches its exact path and
+ * descendant paths, but never an unrelated path that only shares a later segment.
+ */
+function matchesPrivatePath(definitionPath: ValidItemPath, itemPath: ValidItemPath): boolean {
+	return (
+		definitionPath.size() <= itemPath.size() &&
+		definitionPath.every((segment, index) => itemPath[index] === segment)
+	);
+}
+
+/**
+ * Splits item data into data that may be replicated and server-only data. Every private definition
+ * whose path is the item's path or an ancestor of it contributes its keys to the stripped set.
+ */
 function getReplicatedData(
 	item: Item,
 ): [newData: Partial<Item["data"]>, unreplicatedData: Partial<Item["data"]>] {
@@ -67,7 +83,7 @@ function getReplicatedData(
 	let unreplicatedKeys: Array<string> = [];
 
 	for (const [itemId, excludedKeys] of privateDefinitions) {
-		if (itemId.some((str) => item.id.includes(str))) {
+		if (matchesPrivatePath(itemId, item.id)) {
 			unreplicatedKeys = excludedKeys;
 		}
 	}
@@ -161,7 +177,9 @@ function serializeSingleItem(
  *
  * @remarks
  *   Halts via `Log.Fatal` when an item has non-empty replicated data to encode and neither its path
- *   nor any ancestor defines a `serdes`.
+ *   nor any ancestor defines a `serdes`. Private keys from definitions matching the item's path or
+ *   any ancestor path are stripped before encoding; definitions matching unrelated paths are
+ *   ignored.
  * @param items - An object containing arrays of new and optionally old items.
  * @param lastReplicatedItems - The last set of items that were replicated to the client.
  * @returns A tuple containing the serialized item data for the network packet and an updated list
