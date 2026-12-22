@@ -14,10 +14,7 @@ import { Components, type Item } from "../../../components";
 import { getItemTool } from "../../../utils/item/lookup";
 import { meta as itemManager } from "./itemManager";
 
-function getToolContainers(
-	hotbar: Instance,
-	profile: N<Components["Profile"]>,
-): Array<Instance> {
+function getToolContainers(hotbar: Instance, profile: N<Components["Profile"]>): Array<Instance> {
 	const containers = [hotbar];
 
 	if (profile !== undefined) {
@@ -39,7 +36,7 @@ function getToolContainers(
 
 function findMatchingTools(item: Item, containers: Array<Instance>): Array<Tool> {
 	const tools = new Array<Tool>();
-	const add = (tool: Tool) => {
+	const add = (tool: Tool): void => {
 		if (!tools.includes(tool)) {
 			tools.push(tool);
 		}

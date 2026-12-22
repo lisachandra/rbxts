@@ -6,7 +6,7 @@ import { describe, expect, it } from "@rbxts/jest-globals";
 import { type AnyEntity, None } from "@rbxts/matter";
 import { ReplicatedStorage } from "@rbxts/services";
 
-import { type FakeRig, createFakeRig, createFakeTool } from "./systemFixtures";
+import { createFakeRig, createFakeTool, type FakeRig } from "./systemFixtures";
 import { createSystemHarness, type SystemHarness } from "./systemHarness";
 
 const potionPath = ["Consumable", "Potion"] as unknown as ValidItemPath;
@@ -323,10 +323,7 @@ describe("server systems", () => {
 		playerTool.Parent = rig.player;
 		rig.playerChildren.push(playerTool);
 
-		harness.world.insert(
-			entity,
-			Components.Hotbar({ equipped: "", items: [], order: [] }),
-		);
+		harness.world.insert(entity, Components.Hotbar({ equipped: "", items: [], order: [] }));
 		harness.world.commitCommands();
 		harness.fire();
 
@@ -362,10 +359,7 @@ describe("server systems", () => {
 
 		expect(createdTool.Parent).toBe(npcFolder);
 
-		harness.world.insert(
-			npcEntity,
-			Components.Hotbar({ equipped: "", items: [], order: [] }),
-		);
+		harness.world.insert(npcEntity, Components.Hotbar({ equipped: "", items: [], order: [] }));
 		harness.world.commitCommands();
 		harness.fire();
 
@@ -457,6 +451,37 @@ describe("server systems", () => {
 
 		const tool = new Instance("Tool");
 		tool.SetAttribute("guid", "guid-hotbar");
+		rig.state.characterTool = tool;
+		rig.childAdded.fire(tool);
+		harness.fire();
+		harness.world.commitCommands();
+
+		expect(harness.errors.size()).toBe(0);
+		expect(harness.world.get(entity, Components.Hotbar)!.equipped).toBe("guid-hotbar");
+
+		tool.Destroy();
+		fixture.cleanup();
+	});
+
+	it("should ignore a stale tool when its item is no longer in the hotbar", () => {
+		expect.assertions(2);
+
+		const hotbarItem = makePotion("guid-hotbar");
+		const staleItem = makePotion("guid-stale");
+		const fixture = createHotbarEquipFixture([hotbarItem], "guid-hotbar");
+		const { entity, harness, rig } = fixture;
+		const pointers = {
+			"guid-hotbar": `${entity}_Hotbar`,
+			"guid-stale": `${entity}_Inventory`,
+		};
+		harness.crate.state.itemPointers = pointers;
+		store.shared.update({ itemPointers: () => pointers });
+
+		harness.world.insert(entity, Components.Inventory({ items: [staleItem] }));
+		harness.world.commitCommands();
+
+		const tool = new Instance("Tool");
+		tool.SetAttribute("guid", "guid-stale");
 		rig.state.characterTool = tool;
 		rig.childAdded.fire(tool);
 		harness.fire();

@@ -29,6 +29,12 @@ function handleToolEquip(
 		return;
 	}
 
+	const hotbar = world.get(entityId, Components.Hotbar);
+	if (hotbar === undefined || !hotbar.items.some((hotbarItem) => hotbarItem.guid === guid)) {
+		Log.Debug(`[hotbarManager] ignored tool for guid ${guid}: item is not in the hotbar`);
+		return;
+	}
+
 	const item = getItemFromGUID(world, guid, itemPointers);
 	if (item === undefined) {
 		Log.Debug(`[hotbarManager] ignored tool for guid ${guid}: item is not live`);
@@ -48,10 +54,7 @@ function handleToolEquip(
 		toolGrip.Part1 = tool.FindFirstChild<BasePart>("Attach");
 	});
 
-	const hotbar = world.get(entityId, Components.Hotbar);
-	if (hotbar) {
-		world.insert(entityId, hotbar.patch({ equipped: item!.guid }));
-	}
+	world.insert(entityId, hotbar.patch({ equipped: item.guid }));
 }
 
 function handleToolUnequip(world: World, entityId: AnyEntity, tool: Instance): void {
