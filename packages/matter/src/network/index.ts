@@ -10,5 +10,6 @@ export * from "./builtins/stream";
 
 export * from "./messaging";
 export * from "./registry";
+export * from "./replicationScope";
 export * from "./replicationTracker";
 export * from "./stateReader";
