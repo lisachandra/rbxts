@@ -214,6 +214,43 @@ describe("server systems", () => {
 		fixture.cleanup();
 	});
 
+	it("should attach a fresh tool when a moved item returns to the hotbar", () => {
+		expect.assertions(7);
+
+		const fixture = createPlayerToolFixture();
+		const { backpack, entity, harness, item } = fixture;
+		const createdTool = harness.world.get(entity, Components.Hotbar)!.items[0]!.tool!;
+
+		harness.world.insert(
+			entity,
+			Components.Inventory({ items: [item] }),
+			Components.Hotbar({ equipped: "", items: [], order: [] }),
+		);
+		harness.world.commitCommands();
+		harness.fire();
+
+		expect(createdTool.Parent).toBeUndefined();
+
+		harness.world.insert(
+			entity,
+			Components.Inventory({ items: [] }),
+			Components.Hotbar({ equipped: "", items: [item], order: ["guid-1"] }),
+		);
+		harness.world.commitCommands();
+		harness.fire();
+
+		const restoredItem = harness.world.get(entity, Components.Hotbar)!.items[0]!;
+
+		expect(harness.errors.size()).toBe(0);
+		expect(restoredItem.tool).toBeDefined();
+		expect(restoredItem.tool).never.toBe(createdTool);
+		expect(restoredItem.tool?.Parent).toBe(backpack);
+		expect(restoredItem.tool?.GetAttribute("guid")).toBe("guid-1");
+		expect(createdTool.Parent).toBeUndefined();
+
+		fixture.cleanup();
+	});
+
 	it("should initialize hotbar equipment and react to tool child events", async () => {
 		expect.assertions(7);
 

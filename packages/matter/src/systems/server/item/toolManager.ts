@@ -19,6 +19,8 @@ function detachRemovedTools(itemsToRemove: Array<Item>): void {
 		if (item.tool !== undefined && item.tool.Parent !== undefined) {
 			item.tool.Parent = undefined;
 		}
+
+		item.tool = undefined;
 	}
 }
 
