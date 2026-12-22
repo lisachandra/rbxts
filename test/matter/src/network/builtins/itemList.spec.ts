@@ -21,6 +21,10 @@ import { Workspace } from "@rbxts/services";
  * This must happen before any codec logic runs, and must share the same module instance as the
  * codecs (achieved by importing `@lisachandra/matter/items`).
  */
+/*
+ * Optional fields let partial delta payloads (only changed item data keys) round-trip through
+ * serio; required fields reject omitted keys during delta serialization (#125).
+ */
 const swordSerdes = createSerializer<{ damage?: u16; maxDurability?: u16 }>();
 
 defineItems({
@@ -425,6 +429,29 @@ describe("createItemListSerializer", () => {
 
 		expect(fresh.items.size()).toBe(1);
 		expect(fresh.items[0]!.guid).toBe(1);
+	});
+
+	it("should skip extras hooks when returning a component removal", () => {
+		expect.assertions(3);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		let extrasCalls = 0;
+		const serializer = createItemListSerializer<TestComponent, TestPayload>(() => {
+			extrasCalls += 1;
+			return {};
+		}, reader);
+		const viewer = 31 as never;
+		const entityId = 506 as never;
+		const itemListComponent = TestListComponent({ items: [makeItem({}, 1, "guid-1")] });
+
+		serializer({ new: itemListComponent }, viewer, entityId, false, true);
+
+		expect(extrasCalls).toBe(1);
+
+		const removal = serializer({ old: itemListComponent }, viewer, entityId, false, true);
+
+		expect(removal).toBeUndefined();
+		expect(extrasCalls).toBe(1);
 	});
 
 	it("should send a full item list when an entity id is reused without a prior removal", () => {
