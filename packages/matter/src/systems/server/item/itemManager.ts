@@ -41,16 +41,28 @@ function validateItemPickup(
 	return humanoid.RootPart!.Position.sub(model.GetPivot().Position).Magnitude <= pickupRange;
 }
 
+type HotbarEquipResult =
+	| { readonly status: "rejected" }
+	| { readonly status: "unchanged" }
+	| { readonly itemPointers: ServerState["itemPointers"]; readonly status: "moved" };
+
 function handleHotbarEquip(
 	world: World,
 	entityId: AnyEntity,
 	itemPointers: ServerState["itemPointers"],
 	guid: string,
 	destination: boolean,
-): N<ServerState["itemPointers"]> {
-	const hotbar = world.get(entityId, Components.Hotbar)!;
+): HotbarEquipResult {
+	const hotbar = world.get(entityId, Components.Hotbar);
+	if (hotbar === undefined) {
+		Log.Debug(
+			`[itemManager] rejected MoveItem for guid ${guid}: the player entity has no Hotbar`,
+		);
+		return { status: "rejected" };
+	}
+
 	if (hotbar.equipped !== guid) {
-		return;
+		return { status: "unchanged" };
 	}
 
 	for (const hotbarItem of hotbar.items) {
@@ -58,10 +70,22 @@ function handleHotbarEquip(
 			continue;
 		}
 
-		return moveItemTo(world, entityId, undefined, itemPointers, hotbarItem.guid, destination);
+		const moved = moveItemTo(
+			world,
+			entityId,
+			undefined,
+			itemPointers,
+			hotbarItem.guid,
+			destination,
+		);
+		if (moved === undefined) {
+			return { status: "unchanged" };
+		}
+
+		return { itemPointers: moved, status: "moved" };
 	}
 
-	return undefined;
+	return { status: "unchanged" };
 }
 
 /* Moves an item between a player's inventory and hotbar, validating the action. */
@@ -103,9 +127,13 @@ function moveItemTo(
 	}
 
 	if (arrival === "Inventory") {
-		const hotbarChange = handleHotbarEquip(world, entityId, itemPointers, guid, destination);
-		if (hotbarChange) {
-			return hotbarChange;
+		const equip = handleHotbarEquip(world, entityId, itemPointers, guid, destination);
+		if (equip.status === "rejected") {
+			return;
+		}
+
+		if (equip.status === "moved") {
+			return equip.itemPointers;
 		}
 	}
 

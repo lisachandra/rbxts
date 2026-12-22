@@ -685,4 +685,31 @@ describe("server item system packet guards", () => {
 
 		cleanupGuard(setup, [actor]);
 	});
+
+	it("should reject MoveItemTo to Inventory when the actor entity has no Hotbar", () => {
+		expect.assertions(5);
+
+		const setup = createGuardEnvironment({ "g-ground": 7 });
+		const actor = setup.harness.world.spawn(Components.Inventory({ items: [] })) as AnyEntity;
+		setup.rig.attributes.set("serverEntityId", actor);
+		setup.harness.world.commitCommands();
+		setup.harness.fire();
+
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, setup.rig.player, {
+			destination: true,
+			guid: 7,
+		});
+		setup.harness.fire();
+
+		const groundComponent = setup.harness.world.get(setup.ground, Components.Items);
+		const inventory = setup.harness.world.get(actor, Components.Inventory);
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(setup.crate.state.itemPointers).toEqual({ "g-ground": `${setup.ground}` });
+		expect(groundComponent?.items.size()).toBe(1);
+		expect(groundComponent?.items[0]?.guid).toBe("g-ground");
+		expect(inventory?.items.size()).toBe(0);
+
+		cleanupGuard(setup, [actor]);
+	});
 });
