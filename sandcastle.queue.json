@@ -81,9 +81,18 @@
 			"name": "react-template-studio-watch",
 			"notes": "Single-member batch for #123. No overlap with other batches.",
 			"title": "react-template: Studio property watch"
+		},
+		{
+			"after": "coverage-policy",
+			"issues": [
+				"102"
+			],
+			"name": "coverage-floor-followup",
+			"notes": "GATED --after coverage-policy because #89/#80 change scripts/coveragePaths.mjs, scripts/coverage.mjs, scripts/coveragePaths.test.mjs, and docs/agents/coverage.md, and #102 is the demo/ui floor drift observed after those policy changes. #102 was the unplaced ready-for-agent drift reported by the 2026-12-22 queue check; place it here rather than in the already-composed coverage-policy integration (PR #106). No packages/ file overlap with other batches.",
+			"title": "repo: restore coverage floors after attribution"
 		}
 	],
 	"serialized": [],
-	"updatedAt": "2026-12-22T11:39:24.956Z",
+	"updatedAt": "2026-12-22T11:39:38.912Z",
 	"version": 3
 }
