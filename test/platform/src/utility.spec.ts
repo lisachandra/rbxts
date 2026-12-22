@@ -81,6 +81,17 @@ describe("makeListableType", () => {
 		expect(list.suggestions!(["a", "b"], executor)).toEqual(["Fire", "Ice", "Water"]);
 	});
 
+	it("should return no suggestions when the wrapped type has no suggester", () => {
+		expect.assertions(1);
+
+		const list = makeListableType(
+			"plain",
+			singleType<string>("word", (text) => TransformResult.ok(text)),
+		);
+
+		expect(list.suggestions!(["a", "b"], executor)).toEqual([]);
+	});
+
 	it("should combine and deduplicate suggestions, and answer empty without a source suggester", () => {
 		expect.assertions(2);
 
