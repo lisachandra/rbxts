@@ -104,9 +104,12 @@ function mergeSnapshot(
  * Builds a server-side serializer for an item-list component.
  *
  * @remarks
- *   The serializer retains the previous replicated items per entity ID in a private dictionary so
- *   each entity's delta is computed against its own prior state. The first replication for an
- *   entity sends the full item list; subsequent replications send only the changes.
+ *   The serializer retains the complete previous replicated item snapshot for each viewer and
+ *   component entity, so deltas are computed against what that viewer actually received. The first
+ *   replication for a viewer/entity pair sends the full item list; subsequent replications send
+ *   only the changes and retain unchanged items in the snapshot. Component removal returns
+ *   `undefined` and clears that viewer/entity snapshot, and a record with no prior component value
+ *   resets the snapshot so reused entity IDs start from a full payload.
  * @typeParam TComponent - The component shape; must include an `items` array of {@link Item}.
  * @typeParam TPayload - The network payload shape; must include an `items` array of
  *   {@link ItemData}.
