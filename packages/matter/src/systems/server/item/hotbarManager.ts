@@ -7,6 +7,7 @@ import type { ServerState } from "@lisachandra/core/store";
  * integration of hotbar updates during gameplay.
  */
 import type { Crate } from "@rbxts/crate";
+import Log from "@rbxts/log";
 import type { AnyEntity, Component, DebugWidgets, SystemStruct, World } from "@rbxts/matter";
 import { None, useEvent } from "@rbxts/matter";
 
@@ -22,6 +23,12 @@ function handleToolEquip(
 	tool: Tool,
 	itemPointers: ServerState["itemPointers"],
 ): void {
+	const guid = tool.GetAttribute<string>("guid");
+	if (guid === undefined) {
+		Log.Debug("[hotbarManager] ignored tool without a guid attribute");
+		return;
+	}
+
 	task.spawn(() => {
 		const toolGrip = character.Torso.WaitForChild("ToolGrip", 1);
 		if (
@@ -35,7 +42,7 @@ function handleToolEquip(
 		toolGrip.Part1 = tool.FindFirstChild<BasePart>("Attach");
 	});
 
-	const item = getItemFromGUID(world, tool.GetAttribute<string>("guid")!, itemPointers);
+	const item = getItemFromGUID(world, guid, itemPointers);
 
 	const hotbar = world.get(entityId, Components.Hotbar);
 	if (hotbar) {

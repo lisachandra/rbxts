@@ -104,6 +104,54 @@ function createPlayerToolFixture(): PlayerToolFixture {
 	};
 }
 
+interface HotbarEquipFixture {
+	cleanup(): void;
+	entity: AnyEntity;
+	harness: SystemHarness;
+	motor: Motor6D;
+	rig: FakeRig;
+}
+
+function createHotbarEquipFixture(
+	items: Array<ReturnType<typeof makePotion>>,
+	equipped = items[0]?.guid ?? "",
+): HotbarEquipFixture {
+	definePotionItem();
+	const rig = createFakeRig();
+	const motor = new Instance("Motor6D");
+	motor.Name = "ToolGrip";
+	motor.Parent = rig.torso;
+	const previousWorld = store.world;
+	const previousSharedPointers = store.shared.getState("itemPointers");
+	const harness = createSystemHarness({ systemKey: "serverHotbarManager" });
+	const entity = harness.world.spawn(
+		Components.Profile({ janitor: {} as never, player: rig.player }),
+		Components.Hotbar({
+			equipped,
+			items,
+			order: items.map((item) => item.guid),
+		}),
+	) as AnyEntity;
+	rig.attributes.set("serverEntityId", entity);
+	harness.world.commitCommands();
+	harness.fire();
+
+	return {
+		cleanup() {
+			harness.world.despawn(entity);
+			harness.world.commitCommands();
+			harness.close();
+			store.world = previousWorld;
+			store.shared.update({ itemPointers: () => previousSharedPointers });
+			motor.Destroy();
+		},
+		entity,
+		harness,
+		motor,
+		rig,
+	};
+}
+
 describe("server systems", () => {
 	it("should create tools for hotbar items and sync equipped tool changes", () => {
 		expect.assertions(6);
@@ -345,6 +393,33 @@ describe("server systems", () => {
 		store.shared.update({ itemPointers: () => previousSharedPointers });
 		npcFolder.Destroy();
 		template.cleanup();
+	});
+
+	it("should ignore a tool without a guid attribute instead of throwing", async () => {
+		expect.assertions(3);
+
+		const item = makePotion("guid-hotbar");
+		const fixture = createHotbarEquipFixture([item]);
+		const { entity, harness, motor, rig } = fixture;
+		const pointers = { "guid-hotbar": `${entity}_Hotbar` };
+		harness.crate.state.itemPointers = pointers;
+		store.shared.update({ itemPointers: () => pointers });
+
+		const tool = new Instance("Tool");
+		const attach = new Instance("Part");
+		attach.Name = "Attach";
+		attach.Parent = tool;
+		rig.state.characterTool = tool;
+		rig.childAdded.fire(tool);
+		harness.fire();
+		await Promise.delay(0.05);
+
+		expect(harness.errors.size()).toBe(0);
+		expect(harness.world.get(entity, Components.Hotbar)!.equipped).toBe("guid-hotbar");
+		expect(motor.Part1).toBeUndefined();
+
+		tool.Destroy();
+		fixture.cleanup();
 	});
 
 	it("should initialize hotbar equipment and react to tool child events", async () => {
