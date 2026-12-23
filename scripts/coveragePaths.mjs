@@ -50,11 +50,13 @@
  * extracted default-refresh helper lines were covered by template specs.
  * On 2026-12-23, #125 raised `matter` from `90.1` to `90.88` (`2732/3006` lines) when its
  * required-field item delta fallback lines were covered by item serializer specs.
+ * On 2026-12-23, #126–#128 raised `matter` from `90.88` to `90.97` (`2750/3023` lines) when codec
+ * cleanup hooks, same-pass item packet commits, and partial-stack tool specs were covered.
  */
 export const FLOORS = new Map([
 	["core", 90.26],
 	["demo", 85.08],
-	["matter", 90.88],
+	["matter", 90.97],
 	["platform", 94.04],
 	["react-router", 100],
 	["react-template", 91.94],
