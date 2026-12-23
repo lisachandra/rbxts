@@ -232,7 +232,9 @@ export function moveItem(
  * @remarks
  *   A provided amount must satisfy `isValidItemAmount` (at least 1; `NaN` fails the check). Invalid
  *   amounts return `undefined` before pointer lookup or any world/GUID mutation. An omitted amount
- *   removes the full stack; legal amounts above the stack are clamped to it.
+ *   removes the full stack; legal amounts above the stack are clamped to it. A whole-stack removal
+ *   detaches the removed item's Tool (`Parent = undefined`), while a partial split leaves the
+ *   remaining stack's Tool attached and clears the Tool reference on the split copy.
  * @param world - The Matter world instance.
  * @param guid - The GUID of the item to remove.
  * @param amount - The amount to remove (defaults to the item's full amount).
@@ -295,8 +297,16 @@ export function removeItem(
 		);
 	}
 
-	if (removedItem?.tool) {
-		removedItem.tool.Parent = undefined;
+	if (wholeStack) {
+		if (removedItem?.tool) {
+			removedItem.tool.Parent = undefined;
+		}
+	} else if (removedItem) {
+		/*
+		 * The remaining stack keeps its attached Tool; the split copy must not share that reference
+		 * or detach the live Tool.
+		 */
+		removedItem.tool = undefined;
 	}
 
 	return removedItem;

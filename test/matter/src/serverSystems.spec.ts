@@ -2,6 +2,7 @@ import { store } from "@lisachandra/core/store";
 import { Components } from "@lisachandra/matter/components";
 import { defineItems } from "@lisachandra/matter/items";
 import type { ValidItemPath } from "@lisachandra/matter/items";
+import { removeItem } from "@lisachandra/matter/utils/item/state";
 import { describe, expect, it } from "@rbxts/jest-globals";
 import { type AnyEntity, None } from "@rbxts/matter";
 import { ReplicatedStorage } from "@rbxts/services";
@@ -11,7 +12,10 @@ import { createSystemHarness, type SystemHarness } from "./systemHarness";
 
 const potionPath = ["Consumable", "Potion"] as unknown as ValidItemPath;
 
-function makePotion(guid: string): {
+function makePotion(
+	guid: string,
+	amount = 1,
+): {
 	amount: number;
 	data: { healAmount: number };
 	guid: string;
@@ -19,7 +23,7 @@ function makePotion(guid: string): {
 	tool?: Tool;
 } {
 	return {
-		amount: 1,
+		amount,
 		data: { healAmount: 25 },
 		guid,
 		id: potionPath,
@@ -66,7 +70,7 @@ interface PlayerToolFixture {
 	rig: FakeRig;
 }
 
-function createPlayerToolFixture(): PlayerToolFixture {
+function createPlayerToolFixture(amount = 1): PlayerToolFixture {
 	definePotionItem();
 	const template = installPotionToolTemplate();
 	const rig = createFakeRig();
@@ -77,7 +81,7 @@ function createPlayerToolFixture(): PlayerToolFixture {
 	const harness = createSystemHarness({ systemKey: "serverToolManager" });
 	store.shared.update({ itemPointers: () => ({}) });
 
-	const item = makePotion("guid-1");
+	const item = makePotion("guid-1", amount);
 	const entity = harness.world.spawn(
 		Components.Profile({ janitor: {} as never, player: rig.player }),
 		Components.Inventory({ items: [] }),
@@ -325,6 +329,51 @@ describe("server systems", () => {
 		expect(restoredItem.tool?.Parent).toBe(backpack);
 		expect(restoredItem.tool?.GetAttribute("guid")).toBe("guid-1");
 		expect(createdTool.Parent).toBeUndefined();
+
+		fixture.cleanup();
+	});
+
+	it("should create a fresh Tool when a partial split item is added to the Hotbar", () => {
+		expect.assertions(11);
+
+		const fixture = createPlayerToolFixture(3);
+		const { backpack, entity, harness, item } = fixture;
+		const originalTool = harness.world.get(entity, Components.Hotbar)!.items[0]!.tool!;
+		const split = removeItem(harness.world, item.guid, 1, {
+			[item.guid]: `${entity}_Hotbar`,
+		})!;
+		harness.world.commitCommands();
+
+		const afterSplit = harness.world.get(entity, Components.Hotbar)!;
+		const remaining = afterSplit.items[0]!;
+
+		expect(remaining.amount).toBe(2);
+		expect(remaining.tool).toBe(originalTool);
+		expect(originalTool.Parent).toBe(backpack);
+		expect(split.tool).toBeUndefined();
+
+		harness.world.insert(
+			entity,
+			Components.Hotbar({
+				equipped: afterSplit.equipped,
+				items: [...afterSplit.items, split],
+				order: [...afterSplit.order, split.guid],
+			}),
+		);
+		harness.world.commitCommands();
+		harness.fire();
+
+		const finalHotbar = harness.world.get(entity, Components.Hotbar)!;
+		const remainingFinal = finalHotbar.items.find((candidate) => candidate.guid === item.guid)!;
+		const splitFinal = finalHotbar.items.find((candidate) => candidate.guid === split.guid)!;
+
+		expect(harness.errors.size()).toBe(0);
+		expect(splitFinal.tool).toBeDefined();
+		expect(splitFinal.tool).never.toBe(originalTool);
+		expect(splitFinal.tool?.Parent).toBe(backpack);
+		expect(splitFinal.tool?.GetAttribute("guid")).toBe(split.guid);
+		expect(remainingFinal.tool).toBe(originalTool);
+		expect(originalTool.Parent).toBe(backpack);
 
 		fixture.cleanup();
 	});
