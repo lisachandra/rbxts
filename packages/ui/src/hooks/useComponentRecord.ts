@@ -30,10 +30,12 @@ export function useComponentRecord<T extends object>(
 			return;
 		}
 
-		const current = store.world.contains(clientEntityId)
-			? store.world.get(clientEntityId, component)
-			: undefined;
-		setRecord(current ? { new: current, old: current } : undefined);
+		if (store.world.contains(clientEntityId)) {
+			const current = store.world.get(clientEntityId, component);
+			setRecord(current ? { new: current, old: current } : undefined);
+		} else {
+			setRecord(undefined);
+		}
 
 		const requestId = HookConnector.addComponentRecordRequest(
 			clientEntityId,
