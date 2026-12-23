@@ -8,13 +8,7 @@ import type { AnyEntity } from "@rbxts/matter";
 import { Workspace } from "@rbxts/services";
 
 import { createFakeRig } from "./systemFixtures";
-import {
-	createCrate,
-	createSystemHarness,
-	createUi,
-	type MessagingHarness,
-	type SystemHarness,
-} from "./systemHarness";
+import { createCrate, createSystemHarness, createUi, type MessagingHarness } from "./systemHarness";
 
 const replicationProbePath = ["ReplicationProbe", "Object"] as unknown as ValidItemPath;
 
@@ -47,7 +41,6 @@ async function seedProbeItemMap(): Promise<() => Promise<void>> {
 }
 
 function itemListSnapshotCleared(
-	harness: SystemHarness,
 	viewerEntityId: AnyEntity,
 	targetEntityId: AnyEntity,
 	model: Model,
@@ -442,8 +435,7 @@ describe("server replication manager", () => {
 			expect(
 				componentPackets(harness.messaging, rig.player).some(
 					(packet) =>
-						packet.componentId === codecId("Items") &&
-						packet.serverEntityId === target,
+						packet.componentId === codecId("Items") && packet.serverEntityId === target,
 				),
 			).toBe(true);
 
@@ -454,7 +446,7 @@ describe("server replication manager", () => {
 
 			expect(harness.errors.size()).toBe(0);
 			expect(despawnedEntities(harness.messaging, rig.player)).toContain(target as defined);
-			expect(itemListSnapshotCleared(harness, viewer, target, model)).toBe(true);
+			expect(itemListSnapshotCleared(viewer, target, model)).toBe(true);
 
 			harness.world.despawn(viewer);
 			janitor.janitor.Destroy();
@@ -498,7 +490,7 @@ describe("server replication manager", () => {
 
 			expect(harness.world.contains(target)).toBe(true);
 			expect(despawnedEntities(harness.messaging, rig.player)).toContain(target as defined);
-			expect(itemListSnapshotCleared(harness, viewer, target, model)).toBe(true);
+			expect(itemListSnapshotCleared(viewer, target, model)).toBe(true);
 
 			harness.world.despawn(viewer);
 			harness.world.despawn(target);
@@ -539,8 +531,8 @@ describe("server replication manager", () => {
 
 			janitor.janitor.Destroy();
 
-			expect(itemListSnapshotCleared(harness, viewer, targetA, modelA)).toBe(true);
-			expect(itemListSnapshotCleared(harness, viewer, targetB, modelB)).toBe(true);
+			expect(itemListSnapshotCleared(viewer, targetA, modelA)).toBe(true);
+			expect(itemListSnapshotCleared(viewer, targetB, modelB)).toBe(true);
 
 			harness.world.despawn(viewer);
 			harness.world.despawn(targetA);

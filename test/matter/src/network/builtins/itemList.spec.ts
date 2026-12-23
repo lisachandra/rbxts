@@ -732,6 +732,40 @@ describe("createItemListSerializer", () => {
 });
 
 describe("createItemListCodecRegistration", () => {
+	const createCleanupFixture = () => {
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const registration = createItemListCodecRegistration<TestComponent, TestPayload>({
+			component: Components.Inventory,
+			componentKey: "Inventory",
+			mode: "owner",
+			reader,
+		});
+		const items = () => [makeItem({}, 1, "guid-1")];
+		const seed = (viewer: AnyEntity, entity: AnyEntity) => {
+			registration.serializer(
+				{ new: TestListComponent({ items: items() }) },
+				viewer,
+				entity,
+				false,
+				true,
+			);
+		};
+
+		const delta = (viewer: AnyEntity, entity: AnyEntity) =>
+			registration.serializer(
+				{
+					new: TestListComponent({ items: items() }),
+					old: TestListComponent({ items: items() }),
+				},
+				viewer,
+				entity,
+				false,
+				true,
+			) as TestPayload;
+
+		return { delta, registration, seed };
+	};
+
 	it("should produce valid replication registrations compatible with registry.register", () => {
 		expect.assertions(4);
 
@@ -751,38 +785,11 @@ describe("createItemListCodecRegistration", () => {
 	it("should clear only the matching viewer/entity snapshot when the entity cleanup callback runs", () => {
 		expect.assertions(4);
 
-		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
-		const registration = createItemListCodecRegistration<TestComponent, TestPayload>({
-			component: Components.Inventory,
-			componentKey: "Inventory",
-			mode: "owner",
-			reader,
-		});
+		const { delta, registration, seed } = createCleanupFixture();
 		const viewerA = 70 as never;
 		const viewerB = 71 as never;
 		const entityA = 600 as never;
 		const entityB = 601 as never;
-		const items = () => [makeItem({}, 1, "guid-1")];
-		const seed = (viewer: AnyEntity, entity: AnyEntity) => {
-			registration.serializer(
-				{ new: TestListComponent({ items: items() }) },
-				viewer,
-				entity,
-				false,
-				true,
-			);
-		};
-		const delta = (viewer: AnyEntity, entity: AnyEntity) =>
-			registration.serializer(
-				{
-					new: TestListComponent({ items: items() }),
-					old: TestListComponent({ items: items() }),
-				},
-				viewer,
-				entity,
-				false,
-				true,
-			) as TestPayload;
 
 		seed(viewerA, entityA);
 		seed(viewerA, entityB);
@@ -800,38 +807,11 @@ describe("createItemListCodecRegistration", () => {
 	it("should clear all of a viewer's snapshots when the viewer cleanup callback runs", () => {
 		expect.assertions(4);
 
-		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
-		const registration = createItemListCodecRegistration<TestComponent, TestPayload>({
-			component: Components.Inventory,
-			componentKey: "Inventory",
-			mode: "owner",
-			reader,
-		});
+		const { delta, registration, seed } = createCleanupFixture();
 		const viewerA = 72 as never;
 		const viewerB = 73 as never;
 		const entityA = 602 as never;
 		const entityB = 603 as never;
-		const items = () => [makeItem({}, 1, "guid-1")];
-		const seed = (viewer: AnyEntity, entity: AnyEntity) => {
-			registration.serializer(
-				{ new: TestListComponent({ items: items() }) },
-				viewer,
-				entity,
-				false,
-				true,
-			);
-		};
-		const delta = (viewer: AnyEntity, entity: AnyEntity) =>
-			registration.serializer(
-				{
-					new: TestListComponent({ items: items() }),
-					old: TestListComponent({ items: items() }),
-				},
-				viewer,
-				entity,
-				false,
-				true,
-			) as TestPayload;
 
 		seed(viewerA, entityA);
 		seed(viewerA, entityB);

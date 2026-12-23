@@ -145,14 +145,14 @@ function createItemListSerializerWithSnapshots<
 	TPayload extends { items: Array<ItemData> },
 >(
 	buildExtras:
+		| undefined
 		| ((
 				record: ChangeRecord<TComponent>,
 				playerEntityId: AnyEntity,
 				componentEntityId: AnyEntity,
 				reader?: CodecStateReader,
-		  ) => Partial<Omit<TPayload, "items">>)
-		| undefined,
-	reader: CodecStateReader | undefined,
+		  ) => Partial<Omit<TPayload, "items">>),
+	reader: undefined | CodecStateReader,
 	snapshots: ItemListSnapshots,
 ): ServerSerializerFn<TComponent, TPayload> {
 	return (record, playerEntityId, componentEntityId) => {
