@@ -227,6 +227,42 @@ describe("history", () => {
 		expect(history.location.path).toBe("/c");
 		expect(changes).toEqual(["/a", "/a", "/c", "/c"]);
 	});
+
+	it("should keep a dense history after truncating forward entries", () => {
+		expect.assertions(8);
+
+		const history = new History(["/a", "/b", "/c", "/d"], 2);
+		const changes = new Array<string>();
+		history.onChanged.Connect((path) => {
+			changes.push(path);
+		});
+
+		history.push("/e", { from: "push" });
+
+		expect(history.location.path).toBe("/e");
+		expect(history.location.state).toEqual({ from: "push" });
+
+		history.goForward();
+
+		expect(history.location.path).toBe("/e");
+
+		history.goBack();
+
+		expect(history.location.path).toBe("/b");
+
+		history.goBack();
+
+		expect(history.location.path).toBe("/a");
+
+		history.goToEnd();
+
+		expect(history.location.path).toBe("/e");
+
+		history.goForward();
+
+		expect(history.location.path).toBe("/e");
+		expect(changes).toEqual(["/e", "/e", "/b", "/a", "/e", "/e"]);
+	});
 });
 
 describe("router components", () => {
