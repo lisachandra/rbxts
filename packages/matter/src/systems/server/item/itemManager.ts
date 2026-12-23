@@ -353,12 +353,20 @@ function system(world: World, crate: Crate<ServerState>): void {
 		newItemPointers =
 			handleMoveItemPacket(world, newItemPointers, player, flippedItemGUIDMap, data) ??
 			newItemPointers;
+
+		/*
+		 * Matter defers world writes until after the system returns. Flush each packet's mutations so
+		 * the next item packet in this pass resolves and reads the state this handler produced.
+		 */
+		world.commitCommands();
 	}
 
 	for (const [_, player, data] of useMessage(messaging.server, Message.DropItem)) {
 		newItemPointers =
 			handleDropItemPacket(world, newItemPointers, player, flippedItemGUIDMap, data) ??
 			newItemPointers;
+
+		world.commitCommands();
 	}
 
 	newItemPointers = updateItemPointers(world, newItemPointers);

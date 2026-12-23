@@ -78,7 +78,11 @@ interface DropSetup {
 	rig: FakeRig;
 }
 
-function setUpDrop(items: Array<Item>, itemGUIDMap: Record<string, number>): DropSetup {
+function setUpDrop(
+	items: Array<Item>,
+	itemGUIDMap: Record<string, number>,
+	hotbarItems: Array<Item> = [],
+): DropSetup {
 	const fixtures = installItemFixtures();
 	const rig = createFakeRig();
 	rig.rootPart.CFrame = new CFrame(new Vector3(0, 5, 0));
@@ -87,7 +91,11 @@ function setUpDrop(items: Array<Item>, itemGUIDMap: Record<string, number>): Dro
 	const entity = harness.world.spawn(
 		Components.Profile({ janitor: {} as never, player: rig.player }),
 		Components.Inventory({ items }),
-		Components.Hotbar({ equipped: "", items: [], order: [] }),
+		Components.Hotbar({
+			equipped: "",
+			items: hotbarItems,
+			order: hotbarItems.map((item) => item.guid),
+		}),
 	) as AnyEntity;
 	rig.attributes.set("serverEntityId", entity);
 	harness.world.commitCommands();
@@ -541,6 +549,75 @@ describe("server item system drop pointers", () => {
 		expect(ground[1]!.item.amount).toBe(1);
 		expect(inventory.items.size()).toBe(1);
 		expect(inventory.items[0]!.guid).toBe("g-drop");
+		expect(setup.crate.state.itemPointers).toEqual(expectedPointers);
+
+		cleanupDrop(setup);
+	});
+
+	it("should apply both partial DropItem amounts when packets share one system pass", () => {
+		expect.assertions(12);
+
+		const setup = setUpDrop([potion("g-drop", 4)], { "g-drop": 1 });
+		dropItemPacket(setup, 1, 1);
+		dropItemPacket(setup, 1, 1);
+		setup.harness.fire();
+
+		const ground = groundItems(setup);
+		const inventory = setup.harness.world.get(setup.entity, Components.Inventory)!;
+		const inventoryItem = inventory.items[0]!;
+		const expectedPointers: Record<string, string> = {
+			"g-drop": `${setup.entity}_Inventory`,
+		};
+		for (const { entityId, item } of ground) {
+			expectedPointers[item.guid] = `${entityId}`;
+		}
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(ground.size()).toBe(2);
+		expect(ground[0]!.item.guid).never.toBe("g-drop");
+		expect(ground[1]!.item.guid).never.toBe("g-drop");
+		expect(ground[0]!.item.guid).never.toBe(ground[1]!.item.guid);
+		expect(ground[0]!.item.amount).toBe(1);
+		expect(ground[1]!.item.amount).toBe(1);
+		expect(inventory.items.size()).toBe(1);
+		expect(inventoryItem.guid).toBe("g-drop");
+		expect(inventoryItem.amount).toBe(2);
+		expect(inventoryItem.amount + ground[0]!.item.amount + ground[1]!.item.amount).toBe(4);
+		expect(setup.crate.state.itemPointers).toEqual(expectedPointers);
+
+		cleanupDrop(setup);
+	});
+
+	it("should let a same-pass DropItem see an earlier MoveItemTo transfer", () => {
+		expect.assertions(10);
+
+		const setup = setUpDrop([], { "g-mixed": 1 }, [potion("g-mixed", 3)]);
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, setup.rig.player, {
+			destination: true,
+			guid: 1,
+		});
+		dropItemPacket(setup, 1, 1);
+		setup.harness.fire();
+
+		const ground = groundItems(setup);
+		const hotbar = setup.harness.world.get(setup.entity, Components.Hotbar)!;
+		const inventory = setup.harness.world.get(setup.entity, Components.Inventory)!;
+		const inventoryItem = inventory.items[0]!;
+		const groundItem = ground[0]!.item;
+		const expectedPointers = {
+			"g-mixed": `${setup.entity}_Inventory`,
+			[groundItem.guid]: `${ground[0]!.entityId}`,
+		};
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(hotbar.items.size()).toBe(0);
+		expect(inventory.items.size()).toBe(1);
+		expect(inventoryItem.guid).toBe("g-mixed");
+		expect(inventoryItem.amount).toBe(2);
+		expect(ground.size()).toBe(1);
+		expect(groundItem.guid).never.toBe("g-mixed");
+		expect(groundItem.amount).toBe(1);
+		expect(inventoryItem.amount + groundItem.amount).toBe(3);
 		expect(setup.crate.state.itemPointers).toEqual(expectedPointers);
 
 		cleanupDrop(setup);
