@@ -185,5 +185,42 @@ describe("useComponentRecord", () => {
 			world.despawn(populated);
 			world.despawn(bare);
 		});
+
+		it("should clear the record when the observed entity is absent from the world", () => {
+			expect.assertions(5);
+
+			const world = new World();
+			store.world = world as never;
+			const populated = world.spawn(testComponent({ value: 2 })) as AnyEntity;
+			const absent = 1000 as AnyEntity;
+
+			let latest: N<ChangeRecord<{ value: number }>>;
+			let observed = populated;
+
+			function TestComponent() {
+				latest = useComponentRecord(observed, testComponent);
+				return <></>;
+			}
+
+			const { rerender, unmount } = render(<TestComponent />);
+
+			rerender(<TestComponent />);
+
+			expect(latest?.new?.value).toBe(2);
+
+			observed = absent;
+			rerender(<TestComponent />);
+			rerender(<TestComponent />);
+
+			expect(world.contains(absent)).toBe(false);
+			expect(latest).toBeUndefined();
+			expect(requestCount()).toBe(1);
+
+			unmount();
+
+			expect(requestCount()).toBe(0);
+
+			world.despawn(populated);
+		});
 	});
 });
