@@ -112,9 +112,9 @@ describe("reactTemplate", () => {
 		const parent = new Instance("Folder");
 
 		expect(refreshTemplateDefault(defaults, "Parent", parent)).toBe(false);
-		expect(refreshTemplateDefault(defaults, "Archivable", false)).toBe(false);
+		expect(refreshTemplateDefault(defaults, "ClassName", "Folder")).toBe(false);
 		expect((defaults as Record<string, unknown>).Parent).toBeUndefined();
-		expect((defaults as Record<string, unknown>).Archivable).toBeUndefined();
+		expect((defaults as Record<string, unknown>).ClassName).toBeUndefined();
 		expect(defaults).toEqual({ Name: "Template", Visible: true });
 
 		parent.Destroy();
