@@ -16,9 +16,9 @@ export interface HistoryEntry {
  * entries.
  *
  * @remarks
- *   Fires {@link History.onChanged} whenever the current location changes. The initial index is
- *   clamped to `[1, entries.length]`. An empty initial entry list normalizes to a single `"/"`
- *   entry.
+ *   Fires {@link History.onChanged} on every navigation call, including clamped moves. The initial
+ *   index is clamped to `[1, entries.length]`. An empty initial entry list normalizes to a single
+ *   `"/"` entry.
  */
 export class History {
 	private _entries: Array<HistoryEntry>;
