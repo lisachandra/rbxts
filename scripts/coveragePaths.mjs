@@ -48,11 +48,13 @@
  * `useWorldToScreen` recompute lines were covered by regression specs.
  * On 2026-12-23, #123 raised `react-template` from `91.45` to `91.94` (`114/124` lines) when its
  * extracted default-refresh helper lines were covered by template specs.
+ * On 2026-12-23, #125 raised `matter` from `90.1` to `90.88` (`2732/3006` lines) when its
+ * required-field item delta fallback lines were covered by item serializer specs.
  */
 export const FLOORS = new Map([
 	["core", 90.26],
 	["demo", 85.08],
-	["matter", 90.1],
+	["matter", 90.88],
 	["platform", 94.04],
 	["react-router", 100],
 	["react-template", 91.94],
