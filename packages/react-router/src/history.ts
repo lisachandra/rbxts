@@ -121,17 +121,16 @@ export class History {
 	}
 
 	/**
-	 * Replaces the current entry without changing the history length, then navigates to it.
+	 * Replaces the active entry in place without changing the history length, active index, or
+	 * forward entries, then updates {@link History.location} and fires {@link History.onChanged}.
 	 *
 	 * @param path - The new path.
 	 * @param state - Optional state object. Defaults to `{}`.
 	 */
 	public replace(path: string, state: object = {}): void {
-		this._removeFutureEntries();
-
 		const entry = { path, state };
 
-		this._entries[this._entries.size() - 1] = entry;
+		this._entries[this._index] = entry;
 
 		this.location = entry;
 		this.onChanged.Fire(entry.path, entry.state);

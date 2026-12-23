@@ -128,6 +128,37 @@ describe("history", () => {
 		expect(defaulted.location.path).toBe("/");
 		expect(defaulted.location.state).toEqual({});
 	});
+
+	it("should replace the active middle entry without discarding forward entries", () => {
+		expect.assertions(8);
+
+		const history = new History(["/a", "/b", "/c"], 2);
+		const changes = new Array<[string, object]>();
+		history.onChanged.Connect((path, state) => {
+			changes.push([path, state]);
+		});
+
+		const state = { tab: "audio" };
+		history.replace("/x", state);
+
+		expect(history.location.path).toBe("/x");
+		expect(history.location.state).toBe(state);
+		expect(changes).toEqual([["/x", state]]);
+
+		history.goBack();
+
+		expect(history.location.path).toBe("/a");
+
+		history.goForward();
+
+		expect(history.location.path).toBe("/x");
+		expect(history.location.state).toBe(state);
+
+		history.goForward();
+
+		expect(history.location.path).toBe("/c");
+		expect(history.location.state).toEqual({});
+	});
 });
 
 describe("router components", () => {
