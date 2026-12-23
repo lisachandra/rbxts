@@ -179,6 +179,27 @@ describe("history", () => {
 		expect(history.location.path).toBe("/x");
 		expect(history.location.state).toBe(state);
 	});
+
+	it("should start at the last entry by default and navigate back", () => {
+		expect.assertions(4);
+
+		const history = new History(["/", "/players"]);
+		const changes = new Array<string>();
+		history.onChanged.Connect((path) => {
+			changes.push(path);
+		});
+
+		expect(history.location.path).toBe("/players");
+
+		history.goBack();
+
+		expect(history.location.path).toBe("/");
+
+		history.goForward();
+
+		expect(history.location.path).toBe("/players");
+		expect(changes).toEqual(["/", "/players"]);
+	});
 });
 
 describe("router components", () => {
