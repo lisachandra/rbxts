@@ -9,8 +9,9 @@ import { useEffect, useState } from "@rbxts/react";
  *
  * @remarks
  *   This hook does not query Matter's topologically-aware storage directly from React. Instead, it
- *   seeds from `world.get(...)` when the entity exists and subscribes through the runtime hook
- *   connector, which is serviced by a Matter client system.
+ *   seeds from `world.get(...)` when the entity exists and has the observed component, clears the
+ *   record to `undefined` when the entity is absent or lacks the component, and subscribes through
+ *   the runtime hook connector, which is serviced by a Matter client system.
  * @template T - Component payload type.
  * @param clientEntityId - The replicated client entity id, if available.
  * @param component - The component constructor to observe.
@@ -31,9 +32,7 @@ export function useComponentRecord<T extends object>(
 
 		if (store.world.contains(clientEntityId)) {
 			const current = store.world.get(clientEntityId, component);
-			if (current) {
-				setRecord({ new: current, old: current });
-			}
+			setRecord(current ? { new: current, old: current } : undefined);
 		}
 
 		const requestId = HookConnector.addComponentRecordRequest(
