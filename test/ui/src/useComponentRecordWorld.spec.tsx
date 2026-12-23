@@ -222,5 +222,46 @@ describe("useComponentRecord", () => {
 
 			world.despawn(populated);
 		});
+
+		it("should retain a removal record delivered by the connector", () => {
+			expect.assertions(6);
+
+			const world = new World();
+			store.world = world as never;
+			const entityId = world.spawn(testComponent({ value: 3 })) as AnyEntity;
+
+			let latest: N<ChangeRecord<{ value: number }>>;
+
+			function TestComponent() {
+				latest = useComponentRecord(entityId, testComponent);
+				return <></>;
+			}
+
+			const { rerender, unmount } = render(<TestComponent />);
+
+			rerender(<TestComponent />);
+
+			let requestId: string | undefined;
+			for (const [id] of pairs(HookConnector.componentRecordRequests)) {
+				requestId = id;
+			}
+
+			expect(requestId).toBeDefined();
+
+			const removed = testComponent({ value: 3 });
+			HookConnector.componentRecordRequests[requestId!]!.callback({ old: removed });
+			rerender(<TestComponent />);
+
+			expect(latest).toBeDefined();
+			expect(latest!.old).toBe(removed);
+			expect(latest!.new).toBeUndefined();
+			expect(requestCount()).toBe(1);
+
+			unmount();
+
+			expect(requestCount()).toBe(0);
+
+			world.despawn(entityId);
+		});
 	});
 });
