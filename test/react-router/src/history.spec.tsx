@@ -106,6 +106,28 @@ describe("history", () => {
 		expect(new History(["/a", "/b"], 3).location.path).toBe("/b");
 		expect(new History(["/a", "/b"], 99).location.path).toBe("/b");
 	});
+
+	it("should normalize empty initial entries to a root entry", () => {
+		expect.assertions(6);
+
+		const defaulted = new History([]);
+
+		expect(defaulted.location.path).toBe("/");
+		expect(defaulted.location.state).toEqual({});
+
+		const indexed = new History([], 99);
+
+		expect(indexed.location.path).toBe("/");
+
+		defaulted.push("/next");
+
+		expect(defaulted.location.path).toBe("/next");
+
+		defaulted.goBack();
+
+		expect(defaulted.location.path).toBe("/");
+		expect(defaulted.location.state).toEqual({});
+	});
 });
 
 describe("router components", () => {

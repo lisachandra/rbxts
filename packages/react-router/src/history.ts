@@ -17,7 +17,8 @@ export interface HistoryEntry {
  *
  * @remarks
  *   Fires {@link History.onChanged} whenever the current location changes. The initial index is
- *   clamped to `[1, entries.length]`.
+ *   clamped to `[1, entries.length]`. An empty initial entry list normalizes to a single `"/"`
+ *   entry.
  */
 export class History {
 	private _entries: Array<HistoryEntry>;
@@ -32,8 +33,10 @@ export class History {
 	/**
 	 * Creates a new history instance.
 	 *
-	 * @param initialEntries - Array of initial path strings. Defaults to `["/"]`.
-	 * @param initialIndex - 1-based index of the initial active entry. Defaults to the last entry.
+	 * @param initialEntries - Array of initial path strings. Defaults to `["/"]`; an empty array
+	 *   normalizes to `["/"]`.
+	 * @param initialIndex - 1-based index of the initial active entry, clamped to `[1,
+	 *   entries.length]`. Defaults to the last entry.
 	 */
 	constructor(initialEntries: Array<string> = ["/"], initialIndex = initialEntries.size()) {
 		const entries: Array<HistoryEntry> = initialEntries.map((path) => {
@@ -42,6 +45,10 @@ export class History {
 				state: {},
 			};
 		});
+
+		if (entries.size() === 0) {
+			entries.push({ path: "/", state: {} });
+		}
 
 		this._entries = entries;
 		this._index = this._clampIndex(initialIndex - 1);
