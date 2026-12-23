@@ -21,6 +21,7 @@ export interface HistoryEntry {
  */
 export class History {
 	private _entries: Array<HistoryEntry>;
+	/** 0-based index of the active entry in `_entries`. */
 	private _index: number;
 
 	/** The current history entry (path and state). */
@@ -42,18 +43,23 @@ export class History {
 			};
 		});
 
-		this.location = entries[initialIndex - 1]!;
-		this.onChanged = new Signal<[string, object]>();
-
 		this._entries = entries;
-		this._index = initialIndex;
+		this._index = this._clampIndex(initialIndex - 1);
+		this.location = this._currentEntry();
+		this.onChanged = new Signal<[string, object]>();
+	}
+
+	private _clampIndex(index: number): number {
+		return math.clamp(index, 0, this._entries.size() - 1);
+	}
+
+	private _currentEntry(): HistoryEntry {
+		return this._entries[this._index]!;
 	}
 
 	private _removeFutureEntries(): void {
-		if (this._entries.size() > this._index) {
-			for (const index of $range(this._index, this._entries.size() - 1)) {
-				delete this._entries[index];
-			}
+		while (this._entries.size() > this._index + 1) {
+			this._entries.pop();
 		}
 	}
 
@@ -63,9 +69,9 @@ export class History {
 	 * @param offset - Positive or negative integer direction.
 	 */
 	public go(offset: number): void {
-		this._index = math.clamp(this._index + offset, 1, this._entries.size());
+		this._index = this._clampIndex(this._index + offset);
 
-		this.location = this._entries[this._index - 1]!;
+		this.location = this._currentEntry();
 		this.onChanged.Fire(this.location.path, this.location.state);
 	}
 
@@ -81,12 +87,12 @@ export class History {
 
 	/** Jumps to the most recent (newest) entry in the history. */
 	public goToEnd(): void {
-		this.go(this._entries.size() - this._index);
+		this.go(this._entries.size() - 1 - this._index);
 	}
 
 	/** Jumps to the oldest entry in the history. */
 	public goToStart(): void {
-		this.go(-(this._index - 1));
+		this.go(-this._index);
 	}
 
 	/**
@@ -101,7 +107,7 @@ export class History {
 		const entry = { path, state };
 
 		this._entries.push(entry);
-		this._index = this._entries.size();
+		this._index = this._entries.size() - 1;
 
 		this.location = entry;
 		this.onChanged.Fire(entry.path, entry.state);

@@ -97,6 +97,15 @@ describe("history", () => {
 
 		expect(history.location.state).toEqual({ value: 2 });
 	});
+
+	it("should clamp an out-of-range initial index to the valid bounds", () => {
+		expect.assertions(4);
+
+		expect(new History(["/a", "/b"], 0).location.path).toBe("/a");
+		expect(new History(["/a", "/b"], -5).location.path).toBe("/a");
+		expect(new History(["/a", "/b"], 3).location.path).toBe("/b");
+		expect(new History(["/a", "/b"], 99).location.path).toBe("/b");
+	});
 });
 
 describe("router components", () => {
