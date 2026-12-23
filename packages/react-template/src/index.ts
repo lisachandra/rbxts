@@ -150,6 +150,35 @@ export function withoutShadowedCompanions<T extends object>(defaults: T, props: 
 	return (pruned ?? defaults) as T;
 }
 
+/**
+ * Applies an instance property change to a template's fetched defaults.
+ *
+ * A property is captured when it is present (non-`nil`) in `defaults`; captured defaults are
+ * replaced only when `value` differs from the stored default, regardless of truthiness, and
+ * properties the template did not fetch are ignored.
+ *
+ * @param defaults - The template's fetched, authored properties.
+ * @param property - The name of the property reported by `Changed`.
+ * @param value - The property's new value.
+ * @returns `true` when the stored default changed; otherwise `false` without mutating
+ * `defaults`.
+ */
+export function refreshTemplateDefault<T extends object>(
+	defaults: T,
+	property: string,
+	value: unknown,
+): boolean {
+	const values = defaults as Table;
+	const current = values[property];
+
+	if (current === undefined || current === value) {
+		return false;
+	}
+
+	values[property] = value;
+	return true;
+}
+
 function is<T>(_typed: unknown): _typed is T {
 	return true;
 }
@@ -292,16 +321,14 @@ function watchForPropertyChanges<T extends Instance>(
 		const connection = (instance as ChangedSignal & typeof instance).Changed.Connect(
 			(property: string | keyof WritableInstanceProperties<T>) => {
 				pcall(() => {
-					if (defaultProps[property as never]) {
+					const value = instance[property as keyof WritableInstanceProperties<T>];
+
+					if (!refreshTemplateDefault(defaultProps, property as string, value)) {
 						return;
 					}
 
-					defaultProps[property as never] = instance[
-						property as keyof WritableInstanceProperties<T>
-					] as never;
-
 					Log.Debug(
-						`${instance.GetFullName().sub("ReplicatedStorage.UI.".size())}.${property as string} = ${instance[property as keyof WritableInstanceProperties<T>]}`,
+						`${instance.GetFullName().sub("ReplicatedStorage.UI.".size())}.${property as string} = ${value}`,
 					);
 
 					render({});

@@ -46,6 +46,8 @@
  *
  * On 2026-12-23, #120 raised `ui` from `99` to `99.02` (`203/205` lines) when its new
  * `useWorldToScreen` recompute lines were covered by regression specs.
+ * On 2026-12-23, #123 raised `react-template` from `91.45` to `91.94` (`114/124` lines) when its
+ * extracted default-refresh helper lines were covered by template specs.
  */
 export const FLOORS = new Map([
 	["core", 90.26],
@@ -53,7 +55,7 @@ export const FLOORS = new Map([
 	["matter", 90.1],
 	["platform", 94.04],
 	["react-router", 100],
-	["react-template", 91.45],
+	["react-template", 91.94],
 	["repository", 90.4],
 	["ui", 99.02],
 ]);

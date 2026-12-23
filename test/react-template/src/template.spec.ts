@@ -1,4 +1,7 @@
-import ReactTemplate, { withoutShadowedCompanions } from "@lisachandra/react-template";
+import ReactTemplate, {
+	refreshTemplateDefault,
+	withoutShadowedCompanions,
+} from "@lisachandra/react-template";
 import { describe, expect, it } from "@rbxts/jest-globals";
 
 describe("reactTemplate", () => {
@@ -81,5 +84,39 @@ describe("reactTemplate", () => {
 		expect.assertions(1);
 
 		expect(ReactTemplate.children).toBe("templateChildren");
+	});
+
+	it("should refresh a truthy default when the property changes to another truthy value", () => {
+		expect.assertions(5);
+
+		const defaults = {
+			Size: new UDim2(1, 0, 1, 0),
+			Text: "before",
+			Visible: true,
+		};
+
+		expect(refreshTemplateDefault(defaults, "Text", "after")).toBe(true);
+		expect(defaults.Text).toBe("after");
+
+		const resized = new UDim2(0, 200, 1, 0);
+
+		expect(refreshTemplateDefault(defaults, "Size", resized)).toBe(true);
+		expect(defaults.Size).toBe(resized);
+		expect(defaults.Visible).toBe(true);
+	});
+
+	it("should ignore properties the template did not fetch", () => {
+		expect.assertions(5);
+
+		const defaults = { Name: "Template", Visible: true };
+		const parent = new Instance("Folder");
+
+		expect(refreshTemplateDefault(defaults, "Parent", parent)).toBe(false);
+		expect(refreshTemplateDefault(defaults, "Archivable", false)).toBe(false);
+		expect((defaults as Record<string, unknown>).Parent).toBeUndefined();
+		expect((defaults as Record<string, unknown>).Archivable).toBeUndefined();
+		expect(defaults).toEqual({ Name: "Template", Visible: true });
+
+		parent.Destroy();
 	});
 });
