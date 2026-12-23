@@ -117,7 +117,7 @@ defineItems({
 		description: "Weapons",
 		children: {
 			Sword: {
-				serdes: createSerializer<{ damage: u16; durability: u16 }>(),
+				serdes: createSerializer<{ damage: u16; durability?: u16 }>(),
 				defaultData: { damage: 10, durability: 100 },
 				privateKeys: ["durability"], // stays on the server
 			},
@@ -130,6 +130,13 @@ From then on `createItem(["Weapon", "Sword"], { damage: 15 }).data.damage` is a 
 `privateKeys` are stripped from what clients receive. A `privateKeys` declaration applies to its
 exact item path and descendant paths by whole-path prefix, never to an unrelated item that only
 shares a name segment; when multiple definitions match, their private keys are combined.
+
+Item replication sends only the changed data fields for a changed item when its `serdes` can encode
+that partial table (for example fields declared optional). When the partial table omits fields the
+`serdes` requires, the serializer falls back to sending that item's full replicated data; clients
+merge decoded fields onto their existing item data, so changed fields update while unchanged fields
+remain. Fields removed by `privateKeys` must be optional if they are declared in the `serdes` (or
+omitted from it).
 
 ### Moving items around
 

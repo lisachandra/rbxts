@@ -22,8 +22,10 @@ import { Workspace } from "@rbxts/services";
  * codecs (achieved by importing `@lisachandra/matter/items`).
  */
 /*
- * Optional fields let partial delta payloads (only changed item data keys) round-trip through
- * serio; required fields reject omitted keys during delta serialization (#125).
+ * Optional fields exercise the partial-delta encoding path: a changed data key serializes without
+ * its unchanged sibling, so the #110 snapshot spec can assert only the changed field reaches the
+ * wire. Required-field serdes fall back to full replicated item data for changed items (covered in
+ * item.spec.ts); see #125.
  */
 const swordSerdes = createSerializer<{ damage?: u16; maxDurability?: u16 }>();
 

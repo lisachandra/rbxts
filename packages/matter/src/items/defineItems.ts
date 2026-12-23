@@ -46,8 +46,13 @@ export interface ItemDefinitionConfig<TData extends object = object> {
 	privateKeys?: Array<string>;
 	/**
 	 * Serializer/deserializer for the item's data payload. Defines which fields are replicated over
-	 * the network. A leaf may omit this to use an ancestor's `serdes`; if neither exists,
-	 * replicating or decoding non-empty item data halts via `Log.Fatal`.
+	 * the network. During delta replication, changed fields are encoded as a partial table when
+	 * this serializer accepts it. If declared required fields are absent from that partial table,
+	 * the codec falls back to encoding the full replicated item data for that item; optional fields
+	 * are therefore only needed to keep field-level deltas, not to avoid serialization failures.
+	 * Fields stripped by `privateKeys` must be optional if declared here (or omitted). A leaf may
+	 * omit this to use an ancestor's `serdes`; if neither exists, replicating or decoding non-empty
+	 * item data halts via `Log.Fatal`.
 	 */
 	serdes?: Serializer<TData>;
 }

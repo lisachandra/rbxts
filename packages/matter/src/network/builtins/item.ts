@@ -212,7 +212,10 @@ function serializeSingleItem(
  *   Halts via `Log.Fatal` when an item has non-empty replicated data to encode and neither its path
  *   nor any ancestor defines a `serdes`. Private keys from definitions matching the item's path or
  *   any ancestor path are stripped before encoding; definitions matching unrelated paths are
- *   ignored.
+ *   ignored. Item deltas encode only changed fields when the item `serdes` accepts the partial
+ *   table; when declared required fields are absent, the item falls back to its full replicated
+ *   data. Deserialization merges decoded fields over existing client item data, so either encoding
+ *   preserves unchanged fields.
  * @param items - An object containing arrays of new and optionally old items.
  * @param lastReplicatedItems - The last set of items that were replicated to the client.
  * @returns A tuple containing the serialized item data for the network packet and an updated list
