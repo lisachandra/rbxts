@@ -200,6 +200,33 @@ describe("history", () => {
 		expect(history.location.path).toBe("/players");
 		expect(changes).toEqual(["/", "/players"]);
 	});
+
+	it("should clamp go offsets to the history bounds", () => {
+		expect.assertions(5);
+
+		const history = new History(["/a", "/b", "/c"]);
+		const changes = new Array<string>();
+		history.onChanged.Connect((path) => {
+			changes.push(path);
+		});
+
+		history.go(-99);
+
+		expect(history.location.path).toBe("/a");
+
+		history.go(-1);
+
+		expect(history.location.path).toBe("/a");
+
+		history.go(99);
+
+		expect(history.location.path).toBe("/c");
+
+		history.goForward();
+
+		expect(history.location.path).toBe("/c");
+		expect(changes).toEqual(["/a", "/a", "/c", "/c"]);
+	});
 });
 
 describe("router components", () => {
