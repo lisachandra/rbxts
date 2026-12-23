@@ -12,7 +12,7 @@ import type { Item } from "@lisachandra/matter/components";
 import { defineItems } from "@lisachandra/matter/items";
 import { getNumericItemIdFromId } from "@lisachandra/matter/utils/item/lookup";
 import { beforeAll, beforeEach, describe, expect, it } from "@rbxts/jest-globals";
-import { component, World } from "@rbxts/matter";
+import { type AnyEntity, component, World } from "@rbxts/matter";
 import createSerializer, { type u16 } from "@rbxts/serio";
 import { Workspace } from "@rbxts/services";
 
@@ -746,6 +746,106 @@ describe("createItemListCodecRegistration", () => {
 		expect(registration.mode).toBe("owner");
 		expect(typeIs(registration.serializer, "function")).toBe(true);
 		expect(typeIs(registration.deserializer, "function")).toBe(true);
+	});
+
+	it("should clear only the matching viewer/entity snapshot when the entity cleanup callback runs", () => {
+		expect.assertions(4);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const registration = createItemListCodecRegistration<TestComponent, TestPayload>({
+			component: Components.Inventory,
+			componentKey: "Inventory",
+			mode: "owner",
+			reader,
+		});
+		const viewerA = 70 as never;
+		const viewerB = 71 as never;
+		const entityA = 600 as never;
+		const entityB = 601 as never;
+		const items = () => [makeItem({}, 1, "guid-1")];
+		const seed = (viewer: AnyEntity, entity: AnyEntity) => {
+			registration.serializer(
+				{ new: TestListComponent({ items: items() }) },
+				viewer,
+				entity,
+				false,
+				true,
+			);
+		};
+		const delta = (viewer: AnyEntity, entity: AnyEntity) =>
+			registration.serializer(
+				{
+					new: TestListComponent({ items: items() }),
+					old: TestListComponent({ items: items() }),
+				},
+				viewer,
+				entity,
+				false,
+				true,
+			) as TestPayload;
+
+		seed(viewerA, entityA);
+		seed(viewerA, entityB);
+		seed(viewerB, entityA);
+
+		expect(registration.cleanupEntity).toBeDefined();
+
+		registration.cleanupEntity!(viewerA, entityA);
+
+		expect(delta(viewerA, entityA).items.size()).toBe(1);
+		expect(delta(viewerA, entityB).items.size()).toBe(0);
+		expect(delta(viewerB, entityA).items.size()).toBe(0);
+	});
+
+	it("should clear all of a viewer's snapshots when the viewer cleanup callback runs", () => {
+		expect.assertions(4);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const registration = createItemListCodecRegistration<TestComponent, TestPayload>({
+			component: Components.Inventory,
+			componentKey: "Inventory",
+			mode: "owner",
+			reader,
+		});
+		const viewerA = 72 as never;
+		const viewerB = 73 as never;
+		const entityA = 602 as never;
+		const entityB = 603 as never;
+		const items = () => [makeItem({}, 1, "guid-1")];
+		const seed = (viewer: AnyEntity, entity: AnyEntity) => {
+			registration.serializer(
+				{ new: TestListComponent({ items: items() }) },
+				viewer,
+				entity,
+				false,
+				true,
+			);
+		};
+		const delta = (viewer: AnyEntity, entity: AnyEntity) =>
+			registration.serializer(
+				{
+					new: TestListComponent({ items: items() }),
+					old: TestListComponent({ items: items() }),
+				},
+				viewer,
+				entity,
+				false,
+				true,
+			) as TestPayload;
+
+		seed(viewerA, entityA);
+		seed(viewerA, entityB);
+		seed(viewerB, entityA);
+
+		expect(registration.cleanupViewer).toBeDefined();
+
+		registration.cleanupViewer!(viewerA);
+		registration.cleanupViewer!(viewerA);
+		registration.cleanupViewer!(999 as never);
+
+		expect(delta(viewerA, entityA).items.size()).toBe(1);
+		expect(delta(viewerA, entityB).items.size()).toBe(1);
+		expect(delta(viewerB, entityA).items.size()).toBe(0);
 	});
 });
 
