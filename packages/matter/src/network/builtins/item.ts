@@ -27,42 +27,68 @@ export type ItemData =
 			id: u16;
 	  };
 
+/**
+ * Resolves the SerDes for an item path, preferring the leaf and falling back to the nearest
+ * ancestor that defines one. Halts via `Log.Fatal` when no node on the path or its ancestors
+ * supplies one.
+ */
 function findItemSerdes<T>(itemId: ValidItemPath): Serializer<T> {
+	let currentPath: N<{ [K: string]: unknown; serdes?: Serializer<T> }> = serdes as never;
 	let dataSerdes: N<Serializer<T>>;
-	let currentPath: N<{ [K: string]: unknown; serdes?: Serializer<T> }>;
-	const parents: Array<Record<string, unknown>> = [];
 
 	for (const key of itemId) {
-		currentPath ??= serdes as never;
-		parents.push(currentPath);
-		currentPath = (currentPath[key] ?? {}) as never;
-	}
-
-	while (!dataSerdes) {
 		if (currentPath === undefined) {
-			Log.Warn(`Possibly missing SerDes for item path? (${itemId.join(".")})`);
+			break;
 		}
 
-		if (currentPath?.serdes !== undefined) {
+		if (currentPath.serdes !== undefined) {
 			dataSerdes = currentPath.serdes;
 		}
 
-		currentPath = parents.pop()!;
+		currentPath = currentPath[key] as N<{ [K: string]: unknown; serdes?: Serializer<T> }>;
+	}
+
+	if (currentPath?.serdes !== undefined) {
+		dataSerdes = currentPath.serdes;
+	}
+
+	if (dataSerdes === undefined) {
+		Log.Fatal(`Missing SerDes for item path (${itemId.join(".")})`);
 	}
 
 	return dataSerdes;
 }
 
+/**
+ * Returns true when a private definition at `definitionPath` applies to an item at `itemPath`.
+ * Paths are compared segment by segment from the root, so a definition matches its exact path and
+ * descendant paths, but never an unrelated path that only shares a later segment.
+ */
+function matchesPrivatePath(definitionPath: ValidItemPath, itemPath: ValidItemPath): boolean {
+	return (
+		definitionPath.size() <= itemPath.size() &&
+		definitionPath.every((segment, index) => itemPath[index] === segment)
+	);
+}
+
+/**
+ * Splits item data into data that may be replicated and server-only data. Every private definition
+ * whose path is the item's path or an ancestor of it contributes its keys to the stripped set.
+ */
 function getReplicatedData(
 	item: Item,
 ): [newData: Partial<Item["data"]>, unreplicatedData: Partial<Item["data"]>] {
 	const newData = table.clone(item.data);
 	const unreplicatedData = {};
-	let unreplicatedKeys: Array<string> = [];
+	const unreplicatedKeys = new Set<string>();
 
 	for (const [itemId, excludedKeys] of privateDefinitions) {
-		if (itemId.some((str) => item.id.includes(str))) {
-			unreplicatedKeys = excludedKeys;
+		if (!matchesPrivatePath(itemId, item.id)) {
+			continue;
+		}
+
+		for (const key of excludedKeys) {
+			unreplicatedKeys.add(key);
 		}
 	}
 
@@ -110,6 +136,35 @@ function shouldItemBeReplicated(
 	return [true, filteredNewData];
 }
 
+interface SerializedItemData {
+	blobs: Array<defined>;
+	buf: buffer;
+}
+
+const fullDataRequiredSerdes = new Set<unknown>();
+
+/**
+ * Encodes an item's changed data, falling back to its full replicated data when the item serdes
+ * cannot encode the partial delta (for example when required serdes fields are omitted).
+ */
+function serializeItemData(
+	dataSerdes: Serializer<unknown>,
+	deltaData: Partial<Item["data"]>,
+	fullData: Partial<Item["data"]>,
+): N<SerializedItemData> {
+	if (deltaData === fullData || fullDataRequiredSerdes.has(dataSerdes)) {
+		return required(dataSerdes.serialize(fullData));
+	}
+
+	const [success, serialized] = pcall(() => dataSerdes.serialize(deltaData));
+	if (success) {
+		return required(serialized);
+	}
+
+	fullDataRequiredSerdes.add(dataSerdes);
+	return required(dataSerdes.serialize(fullData));
+}
+
 function serializeSingleItem(
 	item: Item,
 	lastReplicatedItems: Array<Item>,
@@ -133,10 +188,10 @@ function serializeSingleItem(
 		return;
 	}
 
-	let serializedNewData: N<{ blobs: Array<defined>; buf: buffer }>;
+	let serializedNewData: N<SerializedItemData>;
 	if (!isEmpty(filteredNewData)) {
 		const dataSerdes = findItemSerdes(item.id);
-		serializedNewData = required(dataSerdes.serialize(filteredNewData));
+		serializedNewData = serializeItemData(dataSerdes, filteredNewData, newData);
 	}
 
 	return {
@@ -153,6 +208,14 @@ function serializeSingleItem(
  * generate a concise update packet, minimizing bandwidth usage. It handles data serialization using
  * Squash and manages unreplicated properties. It also updates the server's replicated item list.
  *
+ * @remarks
+ *   Halts via `Log.Fatal` when an item has non-empty replicated data to encode and neither its path
+ *   nor any ancestor defines a `serdes`. Private keys from definitions matching the item's path or
+ *   any ancestor path are stripped before encoding; definitions matching unrelated paths are
+ *   ignored. Item deltas encode only changed fields when the item `serdes` accepts the partial
+ *   table; when declared required fields are absent, the item falls back to its full replicated
+ *   data. Deserialization merges decoded fields over existing client item data, so either encoding
+ *   preserves unchanged fields.
  * @param items - An object containing arrays of new and optionally old items.
  * @param lastReplicatedItems - The last set of items that were replicated to the client.
  * @returns A tuple containing the serialized item data for the network packet and an updated list
@@ -210,6 +273,9 @@ function deserializeItemData(item: ItemData, itemId: ValidItemPath): N<Item["dat
  * Deserializes item data received from the server, updating existing items and removing deleted
  * ones.
  *
+ * @remarks
+ *   Halts via `Log.Fatal` when an incoming payload carries a `buf` for an item path that has no
+ *   `serdes` on the path or any ancestor.
  * @param items - An array of item data received from the server.
  * @param oldItems - An optional array of existing item components for comparison and updates.
  * @returns A tuple containing the new array of item components and an array of GUIDs of removed

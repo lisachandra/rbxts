@@ -73,12 +73,133 @@ export function createItemListDeserializer<
 }
 
 /**
+ * Merges the items serialized during this call into the prior snapshot, retaining unchanged
+ * siblings and dropping items no longer present in `current`.
+ *
+ * @param previous - The items previously replicated to this viewer.
+ * @param current - The component's current item list.
+ * @param updated - Items serialized in the current call.
+ * @returns The next complete snapshot of items this viewer has received.
+ */
+function mergeSnapshot(
+	previous: Array<Item>,
+	current: Array<Item>,
+	updated: Array<Item>,
+): Array<Item> {
+	const merged = new Array<Item>();
+
+	for (const item of current) {
+		const snapshotItem =
+			updated.find((candidate) => candidate.guid === item.guid) ??
+			previous.find((candidate) => candidate.guid === item.guid);
+		if (snapshotItem !== undefined) {
+			merged.push(snapshotItem);
+		}
+	}
+
+	return merged;
+}
+
+interface ItemListSnapshots {
+	deleteEntity(playerEntityId: AnyEntity, componentEntityId: AnyEntity): void;
+	disposeViewer(playerEntityId: AnyEntity): void;
+	get(playerEntityId: AnyEntity, componentEntityId: AnyEntity): Array<Item>;
+	set(playerEntityId: AnyEntity, componentEntityId: AnyEntity, items: Array<Item>): void;
+}
+
+function createItemListSnapshots(): ItemListSnapshots {
+	const snapshotsByViewer = new Map<AnyEntity, Map<AnyEntity, Array<Item>>>();
+
+	return {
+		deleteEntity(playerEntityId, componentEntityId) {
+			const perViewer = snapshotsByViewer.get(playerEntityId);
+			if (perViewer === undefined) {
+				return;
+			}
+
+			perViewer.delete(componentEntityId);
+			if (perViewer.size() === 0) {
+				snapshotsByViewer.delete(playerEntityId);
+			}
+		},
+		disposeViewer(playerEntityId) {
+			snapshotsByViewer.delete(playerEntityId);
+		},
+		get(playerEntityId, componentEntityId) {
+			return snapshotsByViewer.get(playerEntityId)?.get(componentEntityId) ?? [];
+		},
+		set(playerEntityId, componentEntityId, items) {
+			let perViewer = snapshotsByViewer.get(playerEntityId);
+			if (perViewer === undefined) {
+				perViewer = new Map<AnyEntity, Array<Item>>();
+				snapshotsByViewer.set(playerEntityId, perViewer);
+			}
+
+			perViewer.set(componentEntityId, items);
+		},
+	};
+}
+
+function createItemListSerializerWithSnapshots<
+	TComponent extends { items: Array<Item> },
+	TPayload extends { items: Array<ItemData> },
+>(
+	buildExtras:
+		| undefined
+		| ((
+				record: ChangeRecord<TComponent>,
+				playerEntityId: AnyEntity,
+				componentEntityId: AnyEntity,
+				reader?: CodecStateReader,
+		  ) => Partial<Omit<TPayload, "items">>),
+	reader: undefined | CodecStateReader,
+	snapshots: ItemListSnapshots,
+): ServerSerializerFn<TComponent, TPayload> {
+	return (record, playerEntityId, componentEntityId) => {
+		if (record.new === undefined) {
+			snapshots.deleteEntity(playerEntityId, componentEntityId);
+			return undefined;
+		}
+
+		if (record.old === undefined) {
+			snapshots.deleteEntity(playerEntityId, componentEntityId);
+		}
+
+		const previousSnapshot = snapshots.get(playerEntityId, componentEntityId);
+		const [items, updatedItems] = itemsSerializer(
+			{ new: record.new.items, old: record.old?.items },
+			previousSnapshot,
+			reader,
+		);
+		snapshots.set(
+			playerEntityId,
+			componentEntityId,
+			mergeSnapshot(previousSnapshot, record.new.items, updatedItems),
+		);
+
+		const stateReader = reader ?? defaultStateReader;
+		const extras = buildExtras
+			? buildExtras(record, playerEntityId, componentEntityId, stateReader)
+			: {};
+		return {
+			...extras,
+			items,
+		} as never;
+	};
+}
+
+/**
  * Builds a server-side serializer for an item-list component.
  *
  * @remarks
- *   The serializer retains the previous replicated items per entity ID in a private dictionary so
- *   each entity's delta is computed against its own prior state. The first replication for an
- *   entity sends the full item list; subsequent replications send only the changes.
+ *   The serializer retains the complete previous replicated item snapshot for each viewer and
+ *   component entity, so deltas are computed against what that viewer actually received. The first
+ *   replication for a viewer/entity pair sends the full item list; subsequent replications send
+ *   only the changes and retain unchanged items in the snapshot. Component removal returns
+ *   `undefined` and clears that viewer/entity snapshot, and a record with no prior component value
+ *   resets the snapshot so reused entity IDs start from a full payload. Registrations built by
+ *   {@link createItemListCodecRegistration} also clear snapshots through their lifecycle cleanup
+ *   callbacks when a viewer forgets an entity or is disposed.
  * @typeParam TComponent - The component shape; must include an `items` array of {@link Item}.
  * @typeParam TPayload - The network payload shape; must include an `items` array of
  *   {@link ItemData}.
@@ -97,26 +218,11 @@ export function createItemListSerializer<
 	) => Partial<Omit<TPayload, "items">>,
 	reader?: CodecStateReader,
 ): ServerSerializerFn<TComponent, TPayload> {
-	const lastReplicatedItems: Record<string, Array<Item>> = {};
-
-	return (record, playerEntityId, componentEntityId) => {
-		const key = `${componentEntityId}`;
-		const [items, newReplicatedItems] = itemsSerializer(
-			{ new: record.new!.items, old: record.old?.items },
-			lastReplicatedItems[key] ?? [],
-			reader,
-		);
-		lastReplicatedItems[key] = newReplicatedItems;
-
-		const stateReader = reader ?? defaultStateReader;
-		const extras = buildExtras
-			? buildExtras(record, playerEntityId, componentEntityId, stateReader)
-			: {};
-		return {
-			...extras,
-			items,
-		} as never;
-	};
+	return createItemListSerializerWithSnapshots<TComponent, TPayload>(
+		buildExtras,
+		reader,
+		createItemListSnapshots(),
+	);
 }
 
 /**
@@ -161,7 +267,8 @@ export interface ItemListCodecOptions<
  * @remarks
  *   This is not itself a Flamework macro; callers should pass the returned registration directly to
  *   `registry.register<C, P>(...)` at module top level so Flamework generates the payload guards
- *   and Serio metadata.
+ *   and Serio metadata. The returned cleanup callbacks delete the serializer's per-viewer/entity
+ *   snapshots when the replication manager forgets an entity or disposes a viewer.
  * @typeParam TComponent - The component shape; must include an `items` array of {@link Item}.
  * @typeParam TPayload - The network payload shape; must include an `items` array of
  *   {@link ItemData}.
@@ -174,7 +281,15 @@ export function createItemListCodecRegistration<
 >(
 	options: ItemListCodecOptions<TComponent, TPayload>,
 ): ReplicationCodecRegistration<TComponent, TPayload> {
+	const snapshots = createItemListSnapshots();
+
 	return {
+		cleanupEntity: (playerEntityId, componentEntityId) => {
+			snapshots.deleteEntity(playerEntityId, componentEntityId);
+		},
+		cleanupViewer: (playerEntityId) => {
+			snapshots.disposeViewer(playerEntityId);
+		},
 		component: options.component,
 		deserializer: createItemListDeserializer<TPayload, TComponent>(
 			options.componentKey,
@@ -182,9 +297,10 @@ export function createItemListCodecRegistration<
 			options.reader,
 		),
 		mode: options.mode,
-		serializer: createItemListSerializer<TComponent, TPayload>(
+		serializer: createItemListSerializerWithSnapshots<TComponent, TPayload>(
 			options.serializeExtras,
 			options.reader,
+			snapshots,
 		),
 	};
 }

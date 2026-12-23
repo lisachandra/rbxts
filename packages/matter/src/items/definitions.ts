@@ -17,7 +17,9 @@ export type ValidItemPath = ValidPascalCasePath<Items>;
  * Maps item paths to arrays of keys that should be excluded from network replication.
  *
  * @remarks
- *   Populated by `defineItems` when items specify `privateKeys`. These keys are stripped before
+ *   Populated by `defineItems` when items specify `privateKeys`. A definition matches its exact
+ *   item path and descendant paths by whole-path prefix, never an unrelated path sharing only a
+ *   name segment, and every matching definition's keys are combined. These keys are stripped before
  *   sending item data to clients.
  */
 export const privateDefinitions = new Map<ValidItemPath, Array<string>>();

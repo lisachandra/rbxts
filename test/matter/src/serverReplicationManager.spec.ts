@@ -1,6 +1,7 @@
 import { store } from "@lisachandra/core/store";
 import { Message, registry } from "@lisachandra/matter";
 import { Components } from "@lisachandra/matter/components";
+import { defineItems, type ValidItemPath } from "@lisachandra/matter/items";
 import type { Janitor } from "@rbxts/janitor";
 import { describe, expect, it } from "@rbxts/jest-globals";
 import type { AnyEntity } from "@rbxts/matter";
@@ -8,6 +9,53 @@ import { Workspace } from "@rbxts/services";
 
 import { createFakeRig } from "./systemFixtures";
 import { createCrate, createSystemHarness, createUi, type MessagingHarness } from "./systemHarness";
+
+const replicationProbePath = ["ReplicationProbe", "Object"] as unknown as ValidItemPath;
+
+defineItems({
+	ReplicationProbe: {
+		children: {
+			Object: { defaultData: {} },
+		},
+	},
+});
+
+function probeItem(guid = "probe-guid") {
+	return {
+		amount: 1,
+		data: {},
+		guid,
+		id: replicationProbePath,
+	};
+}
+
+async function seedProbeItemMap(): Promise<() => Promise<void>> {
+	const previous = store.shared.getState("itemGUIDMap");
+	store.shared.update({ itemGUIDMap: () => ({ "probe-guid": 1 }) });
+	await Promise.delay(0.02);
+
+	return async () => {
+		store.shared.update({ itemGUIDMap: () => previous });
+		await Promise.delay(0.02);
+	};
+}
+
+function itemListSnapshotCleared(
+	viewerEntityId: AnyEntity,
+	targetEntityId: AnyEntity,
+	model: Model,
+): boolean {
+	const codec = registry.get("Items")!;
+	const record = {
+		new: Components.Items({ items: [probeItem()], model }),
+		old: Components.Items({ items: [probeItem()], model }),
+	};
+	const payload = codec.serializer(record, viewerEntityId, targetEntityId, false, true) as {
+		items: Array<unknown>;
+	};
+
+	return payload.items.size() === 1;
+}
 
 interface FakeJanitor {
 	callbacks: Array<() => void>;
@@ -362,5 +410,139 @@ describe("server replication manager", () => {
 		harness.world.despawn(entity);
 		harness.close();
 		store.world = previousWorld;
+	});
+
+	it("should clear an item-list snapshot when initial replication forgets a despawned entity", async () => {
+		expect.assertions(4);
+
+		const restoreGuidMap = await seedProbeItemMap();
+		const rig = namedRig("ProbeDespawn");
+		const janitor = createFakeJanitor();
+		const harness = createSystemHarness({ systemKey: "serverReplicationManager" });
+		const previousWorld = store.world;
+		const model = new Instance("Model");
+
+		try {
+			const viewer = harness.world.spawn(
+				Components.Profile({ janitor: janitor.janitor, player: rig.player }),
+			) as AnyEntity;
+			const target = harness.world.spawn(
+				Components.Items({ items: [probeItem()], model }),
+			) as AnyEntity;
+			harness.world.commitCommands();
+			harness.fire();
+
+			expect(
+				componentPackets(harness.messaging, rig.player).some(
+					(packet) =>
+						packet.componentId === codecId("Items") && packet.serverEntityId === target,
+				),
+			).toBe(true);
+
+			harness.messaging.emitted.clear();
+			harness.world.despawn(target);
+			harness.world.commitCommands();
+			harness.fire();
+
+			expect(harness.errors.size()).toBe(0);
+			expect(despawnedEntities(harness.messaging, rig.player)).toContain(target as defined);
+			expect(itemListSnapshotCleared(viewer, target, model)).toBe(true);
+
+			harness.world.despawn(viewer);
+			janitor.janitor.Destroy();
+			harness.close();
+			model.Destroy();
+		} finally {
+			store.world = previousWorld;
+			await restoreGuidMap();
+		}
+	});
+
+	it("should clear an item-list snapshot when initial replication forgets a scope-excluded entity", async () => {
+		expect.assertions(3);
+
+		const restoreGuidMap = await seedProbeItemMap();
+		const rig = namedRig("ProbeScope");
+		const janitor = createFakeJanitor();
+		const harness = createSystemHarness({ systemKey: "serverReplicationManager" });
+		const previousWorld = store.world;
+		const model = new Instance("Model");
+
+		try {
+			const viewer = harness.world.spawn(
+				Components.Profile({ janitor: janitor.janitor, player: rig.player }),
+			) as AnyEntity;
+			const target = harness.world.spawn(
+				Components.Items({ items: [probeItem()], model }),
+			) as AnyEntity;
+			harness.world.commitCommands();
+			harness.fire();
+
+			harness.messaging.emitted.clear();
+			harness.world.insert(
+				target,
+				Components.ReplicationScope([
+					{ components: ["Items"], ids: [viewer], mode: "exclude" },
+				]),
+			);
+			harness.world.commitCommands();
+			harness.fire();
+
+			expect(harness.world.contains(target)).toBe(true);
+			expect(despawnedEntities(harness.messaging, rig.player)).toContain(target as defined);
+			expect(itemListSnapshotCleared(viewer, target, model)).toBe(true);
+
+			harness.world.despawn(viewer);
+			harness.world.despawn(target);
+			janitor.janitor.Destroy();
+			harness.close();
+			model.Destroy();
+		} finally {
+			store.world = previousWorld;
+			await restoreGuidMap();
+		}
+	});
+
+	it("should clear all item-list snapshots when the player janitor disposes the viewer", async () => {
+		expect.assertions(3);
+
+		const restoreGuidMap = await seedProbeItemMap();
+		const rig = namedRig("ProbeViewerDispose");
+		const janitor = createFakeJanitor();
+		const harness = createSystemHarness({ systemKey: "serverReplicationManager" });
+		const previousWorld = store.world;
+		const modelA = new Instance("Model");
+		const modelB = new Instance("Model");
+
+		try {
+			const viewer = harness.world.spawn(
+				Components.Profile({ janitor: janitor.janitor, player: rig.player }),
+			) as AnyEntity;
+			const targetA = harness.world.spawn(
+				Components.Items({ items: [probeItem()], model: modelA }),
+			) as AnyEntity;
+			const targetB = harness.world.spawn(
+				Components.Items({ items: [probeItem()], model: modelB }),
+			) as AnyEntity;
+			harness.world.commitCommands();
+			harness.fire();
+
+			expect(janitor.callbacks.size()).toBe(1);
+
+			janitor.janitor.Destroy();
+
+			expect(itemListSnapshotCleared(viewer, targetA, modelA)).toBe(true);
+			expect(itemListSnapshotCleared(viewer, targetB, modelB)).toBe(true);
+
+			harness.world.despawn(viewer);
+			harness.world.despawn(targetA);
+			harness.world.despawn(targetB);
+			harness.close();
+			modelA.Destroy();
+			modelB.Destroy();
+		} finally {
+			store.world = previousWorld;
+			await restoreGuidMap();
+		}
 	});
 });

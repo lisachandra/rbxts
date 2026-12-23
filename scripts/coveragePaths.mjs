@@ -43,16 +43,25 @@
  *
  * `repository` folds every measured lane's owned counts, so it keeps holding as lanes come and go;
  * a lane floor disappears the day that lane stops reporting — as a failure, per `checkFloors`.
+ *
+ * On 2026-12-23, #120 raised `ui` from `99` to `99.02` (`203/205` lines) when its new
+ * `useWorldToScreen` recompute lines were covered by regression specs.
+ * On 2026-12-23, #123 raised `react-template` from `91.45` to `91.94` (`114/124` lines) when its
+ * extracted default-refresh helper lines were covered by template specs.
+ * On 2026-12-23, #125 raised `matter` from `90.1` to `90.88` (`2732/3006` lines) when its
+ * required-field item delta fallback lines were covered by item serializer specs.
+ * On 2026-12-23, #126–#128 raised `matter` from `90.88` to `90.97` (`2750/3023` lines) when codec
+ * cleanup hooks, same-pass item packet commits, and partial-stack tool specs were covered.
  */
 export const FLOORS = new Map([
 	["core", 90.26],
 	["demo", 85.08],
-	["matter", 90.1],
+	["matter", 90.97],
 	["platform", 94.04],
 	["react-router", 100],
-	["react-template", 91.45],
+	["react-template", 91.94],
 	["repository", 90.4],
-	["ui", 99],
+	["ui", 99.02],
 ]);
 
 /**

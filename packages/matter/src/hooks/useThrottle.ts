@@ -5,7 +5,8 @@ import { useHookState } from "@rbxts/matter";
  *
  * @remarks
  *   Uses `os.clock()` for timing. The first invocation always returns `false` because the timer has
- *   just started.
+ *   just started. When a discriminator stops being called, its stored timer is kept only until the
+ *   current throttle window expires and is then released by Matter's hook cleanup.
  * @example
  * 	```ts
  * 	if (useThrottle(0.5)) {
@@ -18,21 +19,20 @@ import { useHookState } from "@rbxts/matter";
  * @returns `true` if the throttle period has elapsed, `false` otherwise.
  */
 export function useThrottle(seconds: number, discriminator?: unknown): boolean {
-	const storage = useHookState<{ expiry: number; time: number }>(
-		discriminator,
-		({ expiry, time }) => {
-			return os.clock() - time < expiry;
-		},
-	);
+	const storage = useHookState<{ expiry: number; time: number }>(discriminator, ({ expiry }) => {
+		return os.clock() < expiry;
+	});
+
+	const now = os.clock();
 
 	if (storage.time === undefined) {
-		storage.time = os.clock();
-		storage.expiry = os.clock() + seconds;
+		storage.time = now;
+		storage.expiry = now + seconds;
 	}
 
-	if (os.clock() - storage.time >= seconds) {
-		storage.time = os.clock();
-		storage.expiry = os.clock() + seconds;
+	if (now - storage.time >= seconds) {
+		storage.time = now;
+		storage.expiry = now + seconds;
 		return true;
 	}
 

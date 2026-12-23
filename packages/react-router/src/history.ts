@@ -16,11 +16,13 @@ export interface HistoryEntry {
  * entries.
  *
  * @remarks
- *   Fires {@link History.onChanged} whenever the current location changes. The initial index is
- *   clamped to `[1, entries.length]`.
+ *   Fires {@link History.onChanged} on every navigation call, including clamped moves. The initial
+ *   index is clamped to `[1, entries.length]`. An empty initial entry list normalizes to a single
+ *   `"/"` entry.
  */
 export class History {
 	private _entries: Array<HistoryEntry>;
+	/** 0-based index of the active entry in `_entries`. */
 	private _index: number;
 
 	/** The current history entry (path and state). */
@@ -31,8 +33,10 @@ export class History {
 	/**
 	 * Creates a new history instance.
 	 *
-	 * @param initialEntries - Array of initial path strings. Defaults to `["/"]`.
-	 * @param initialIndex - 1-based index of the initial active entry. Defaults to the last entry.
+	 * @param initialEntries - Array of initial path strings. Defaults to `["/"]`; an empty array
+	 *   normalizes to `["/"]`.
+	 * @param initialIndex - 1-based index of the initial active entry, clamped to `[1,
+	 *   entries.length]`. Defaults to the last entry.
 	 */
 	constructor(initialEntries: Array<string> = ["/"], initialIndex = initialEntries.size()) {
 		const entries: Array<HistoryEntry> = initialEntries.map((path) => {
@@ -42,18 +46,27 @@ export class History {
 			};
 		});
 
-		this.location = entries[initialIndex - 1]!;
-		this.onChanged = new Signal<[string, object]>();
+		if (entries.size() === 0) {
+			entries.push({ path: "/", state: {} });
+		}
 
 		this._entries = entries;
-		this._index = initialIndex;
+		this._index = this._clampIndex(initialIndex - 1);
+		this.location = this._currentEntry();
+		this.onChanged = new Signal<[string, object]>();
+	}
+
+	private _clampIndex(index: number): number {
+		return math.clamp(index, 0, this._entries.size() - 1);
+	}
+
+	private _currentEntry(): HistoryEntry {
+		return this._entries[this._index]!;
 	}
 
 	private _removeFutureEntries(): void {
-		if (this._entries.size() > this._index) {
-			for (const index of $range(this._index, this._entries.size() - 1)) {
-				delete this._entries[index];
-			}
+		while (this._entries.size() > this._index + 1) {
+			this._entries.pop();
 		}
 	}
 
@@ -63,9 +76,9 @@ export class History {
 	 * @param offset - Positive or negative integer direction.
 	 */
 	public go(offset: number): void {
-		this._index = math.clamp(this._index + offset, 1, this._entries.size());
+		this._index = this._clampIndex(this._index + offset);
 
-		this.location = this._entries[this._index - 1]!;
+		this.location = this._currentEntry();
 		this.onChanged.Fire(this.location.path, this.location.state);
 	}
 
@@ -81,12 +94,12 @@ export class History {
 
 	/** Jumps to the most recent (newest) entry in the history. */
 	public goToEnd(): void {
-		this.go(this._entries.size() - this._index);
+		this.go(this._entries.size() - 1 - this._index);
 	}
 
 	/** Jumps to the oldest entry in the history. */
 	public goToStart(): void {
-		this.go(-(this._index - 1));
+		this.go(-this._index);
 	}
 
 	/**
@@ -101,24 +114,23 @@ export class History {
 		const entry = { path, state };
 
 		this._entries.push(entry);
-		this._index = this._entries.size();
+		this._index = this._entries.size() - 1;
 
 		this.location = entry;
 		this.onChanged.Fire(entry.path, entry.state);
 	}
 
 	/**
-	 * Replaces the current entry without changing the history length, then navigates to it.
+	 * Replaces the active entry in place without changing the history length, active index, or
+	 * forward entries, then updates {@link History.location} and fires {@link History.onChanged}.
 	 *
 	 * @param path - The new path.
 	 * @param state - Optional state object. Defaults to `{}`.
 	 */
 	public replace(path: string, state: object = {}): void {
-		this._removeFutureEntries();
-
 		const entry = { path, state };
 
-		this._entries[this._entries.size() - 1] = entry;
+		this._entries[this._index] = entry;
 
 		this.location = entry;
 		this.onChanged.Fire(entry.path, entry.state);

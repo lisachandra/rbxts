@@ -3,6 +3,7 @@ import { VirtualScroller } from "@lisachandra/ui";
 import { describe, expect, it } from "@rbxts/jest-globals";
 import * as React from "@rbxts/react";
 import type { InstanceProps, JSX } from "@rbxts/react";
+import { act } from "@rbxts/react-testing-library";
 
 /*
  * `VirtualScroller` is mostly render logic: the window math picks the indexes, `computeElements`
@@ -68,7 +69,7 @@ describe("virtualScroller", () => {
 			unmount();
 		});
 
-		it("should include persistent items and avoid duplicates", () => {
+		it("should include persistent items, avoid duplicates, and not mutate the prop", () => {
 			expect.assertions(3);
 
 			const rendered = new Array<number | string>();
@@ -89,7 +90,92 @@ describe("virtualScroller", () => {
 			// The window contains 1 and 2, so persistent 1 is skipped as a duplicate.
 			expect(rendered).toEqual([1, 5, 2]);
 			expect(rendered).toContain(5);
-			expect(persistent.size()).toBe(3);
+			expect(persistent).toEqual([1, 5]);
+
+			unmount();
+		});
+
+		it("should render only persistent items and the current visible window across scroll positions", () => {
+			expect.assertions(8);
+
+			let captured: undefined | CapturedProps;
+			const rendered = new Array<number | string>();
+			const persistent = [1, 5];
+
+			function Template(props: InstanceProps<ScrollingFrame>) {
+				captured = props;
+				return <frame />;
+			}
+
+			const { unmount } = render(
+				<VirtualScroller
+					itemCount={10}
+					itemHeight={100}
+					persistentItems={persistent}
+					renderItem={(index) => {
+						rendered.push(index);
+						return [<textlabel Text={`Item ${index}`} />];
+					}}
+					template={Template}
+				/>,
+			);
+
+			expect(rendered).toEqual([1, 5, 2]);
+			expect(persistent).toEqual([1, 5]);
+
+			rendered.clear();
+			act(() => {
+				captured!.Change!.AbsoluteWindowSize?.({
+					AbsoluteWindowSize: new Vector2(0, 200),
+				} as unknown as ScrollingFrame);
+			});
+
+			expect(rendered).toEqual([1, 5, 2, 3, 4]);
+			expect(persistent).toEqual([1, 5]);
+
+			rendered.clear();
+			act(() => {
+				captured!.Change!.CanvasPosition?.({
+					CanvasPosition: new Vector2(0, 300),
+				} as unknown as ScrollingFrame);
+			});
+
+			expect(rendered).toEqual([1, 5, 3, 4, 6]);
+			expect(persistent).toEqual([1, 5]);
+
+			rendered.clear();
+			act(() => {
+				captured!.Change!.CanvasPosition?.({
+					CanvasPosition: new Vector2(0, 600),
+				} as unknown as ScrollingFrame);
+			});
+
+			expect(rendered).toEqual([1, 5, 6, 7, 8, 9]);
+			expect(persistent).toEqual([1, 5]);
+
+			unmount();
+		});
+
+		it("should render with a frozen persistentItems array without mutating it", () => {
+			expect.assertions(2);
+
+			const rendered = new Array<number | string>();
+			const persistent = table.freeze([1, 5]);
+
+			const { unmount } = render(
+				<VirtualScroller
+					itemCount={10}
+					itemHeight={100}
+					persistentItems={persistent as Array<number>}
+					renderItem={(index) => {
+						rendered.push(index);
+						return [<textlabel Text={`Item ${index}`} />];
+					}}
+				/>,
+			);
+
+			expect(rendered).toEqual([1, 5, 2]);
+			expect(persistent).toEqual([1, 5]);
 
 			unmount();
 		});

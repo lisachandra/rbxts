@@ -41,6 +41,18 @@ type Payload = Record<
 	Record<string, { payload?: buffer | { blobs?: Array<defined>; buf?: buffer } }>
 >;
 
+function cleanupCodecEntity(viewerEntityId: AnyEntity, entityId: AnyEntity): void {
+	for (const [, codec] of registry.entries()) {
+		codec.cleanupEntity?.(viewerEntityId, entityId);
+	}
+}
+
+function cleanupCodecViewer(viewerEntityId: AnyEntity): void {
+	for (const [, codec] of registry.entries()) {
+		codec.cleanupViewer?.(viewerEntityId);
+	}
+}
+
 function serializeSingleComponent(
 	viewerEntityId: AnyEntity,
 	targetEntityId: AnyEntity,
@@ -204,6 +216,7 @@ function handleInitialReplication(
 
 			messaging.client.emit(profile.player, Message.DespawnEntity, entityId);
 			tracker.forgetEntity(profile.player, entityId);
+			cleanupCodecEntity(componentEntityId, entityId);
 		}
 
 		for (const entityId of eligible) {
@@ -223,6 +236,7 @@ function handleInitialReplication(
 			tracker.markReceived(profile.player);
 			profile.janitor.Add(() => {
 				tracker.dispose(profile.player);
+				cleanupCodecViewer(componentEntityId);
 			});
 		}
 

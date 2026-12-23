@@ -14,6 +14,71 @@ import { Components, type Item } from "../../../components";
 import { getItemTool } from "../../../utils/item/lookup";
 import { meta as itemManager } from "./itemManager";
 
+function getToolContainers(hotbar: Instance, profile: N<Components["Profile"]>): Array<Instance> {
+	const containers = [hotbar];
+
+	if (profile !== undefined) {
+		const { player } = profile;
+
+		if (player.Backpack !== undefined && !containers.includes(player.Backpack)) {
+			containers.push(player.Backpack);
+		}
+
+		if (player.Character !== undefined) {
+			containers.push(player.Character);
+		}
+
+		containers.push(player);
+	}
+
+	return containers;
+}
+
+function findMatchingTools(item: Item, containers: Array<Instance>): Array<Tool> {
+	const tools = new Array<Tool>();
+	const add = (tool: Tool): void => {
+		if (!tools.includes(tool)) {
+			tools.push(tool);
+		}
+	};
+
+	if (item.tool !== undefined) {
+		add(item.tool);
+	}
+
+	for (const container of containers) {
+		for (const child of container.GetChildren()) {
+			if (child.IsA("Tool") && child.GetAttribute<string>("guid") === item.guid) {
+				add(child as Tool);
+			}
+		}
+	}
+
+	return tools;
+}
+
+function handleToolRemoval(
+	itemsToRemove: Array<Item>,
+	hotbar: Instance,
+	profile: N<Components["Profile"]>,
+): void {
+	if (itemsToRemove.size() === 0) {
+		return;
+	}
+
+	const containers = getToolContainers(hotbar, profile);
+
+	for (const item of itemsToRemove) {
+		for (const tool of findMatchingTools(item, containers)) {
+			if (tool.Parent !== undefined) {
+				tool.Parent = undefined;
+			}
+		}
+
+		item.tool = undefined;
+	}
+}
+
 function handleToolCreation(itemsToAdd: Array<Item>, hotbar: Instance): void {
 	for (const item of itemsToAdd) {
 		const tool = item.tool ?? getItemTool(item.id)!.Clone();
@@ -53,6 +118,7 @@ function system(world: World): void {
 			? profile.player.Backpack!
 			: (store.hotbar.FindFirstChild(`${entityId}`) ?? new Instance("Folder"));
 
+		handleToolRemoval(itemsToRemove, hotbar, profile);
 		handleToolCreation(itemsToAdd, hotbar);
 	}
 }
