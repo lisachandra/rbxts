@@ -119,4 +119,57 @@ describe("reactTemplate", () => {
 
 		parent.Destroy();
 	});
+
+	it("should update a truthy default when the property changes to a falsy value", () => {
+		expect.assertions(6);
+
+		const defaults = { Count: 1, Text: "on", Visible: true };
+
+		expect(refreshTemplateDefault(defaults, "Visible", false)).toBe(true);
+		expect(defaults.Visible).toBe(false);
+
+		expect(refreshTemplateDefault(defaults, "Text", "")).toBe(true);
+		expect(defaults.Text).toBe("");
+
+		expect(refreshTemplateDefault(defaults, "Count", 0)).toBe(true);
+		expect(defaults.Count).toBe(0);
+	});
+
+	it("should repeatedly update a falsy default across truthy and falsy values", () => {
+		expect.assertions(10);
+
+		const defaults = { Count: 0, Text: "", Visible: false };
+
+		expect(refreshTemplateDefault(defaults, "Visible", true)).toBe(true);
+		expect(defaults.Visible).toBe(true);
+
+		expect(refreshTemplateDefault(defaults, "Visible", false)).toBe(true);
+		expect(defaults.Visible).toBe(false);
+
+		expect(refreshTemplateDefault(defaults, "Visible", true)).toBe(true);
+		expect(defaults.Visible).toBe(true);
+
+		expect(refreshTemplateDefault(defaults, "Count", 3)).toBe(true);
+		expect(defaults.Count).toBe(3);
+
+		expect(refreshTemplateDefault(defaults, "Text", "filled")).toBe(true);
+		expect(defaults.Text).toBe("filled");
+	});
+
+	it("should leave the defaults untouched when the property value is unchanged", () => {
+		expect.assertions(8);
+
+		const color = new Color3(1, 0, 0);
+		const defaults = { Color: color, Count: 0, Text: "same", Visible: false };
+
+		expect(refreshTemplateDefault(defaults, "Text", "same")).toBe(false);
+		expect(refreshTemplateDefault(defaults, "Visible", false)).toBe(false);
+		expect(refreshTemplateDefault(defaults, "Count", 0)).toBe(false);
+		expect(refreshTemplateDefault(defaults, "Color", new Color3(1, 0, 0))).toBe(false);
+
+		expect(defaults.Text).toBe("same");
+		expect(defaults.Visible).toBe(false);
+		expect(defaults.Count).toBe(0);
+		expect(defaults.Color).toBe(color);
+	});
 });
