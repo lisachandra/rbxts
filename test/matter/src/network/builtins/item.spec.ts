@@ -19,11 +19,17 @@ import createSerializer, { type u16 } from "@rbxts/serio";
 const inheritedSerdes = createSerializer<{ damage?: u16 }>();
 const privateSerdes = createSerializer<{ damage?: u16; durability?: u16; secret?: u16 }>();
 const requiredDeltaSerdes = createSerializer<{ damage: u16; maxDurability: u16 }>();
+const requiredPrivateSerdes = createSerializer<{
+	damage: u16;
+	maxDurability: u16;
+	secret?: u16;
+}>();
 const nestedAncestorPrivateKeys = ["secret"];
 const nestedChildPrivateKeys = ["durability"];
 const missingSerdesPath = ["MissingSerdes", "Leaf"] as unknown as ValidItemPath;
 const inheritedSerdesPath = ["InheritedSerdes", "Leaf"] as unknown as ValidItemPath;
 const requiredDeltaPath = ["RequiredDelta", "Blade"] as unknown as ValidItemPath;
+const requiredPrivatePath = ["RequiredDeltaPrivate", "Blade"] as unknown as ValidItemPath;
 const categoryPrivatePath = ["PrivateCategoryRoot", "Blades", "Dagger"] as unknown as ValidItemPath;
 const categoryPublicPath = ["PrivateCategoryRoot", "Blades", "Axe"] as unknown as ValidItemPath;
 const leafPrivatePath = ["PrivateLeafPrivateRoot", "Tools", "Blade"] as unknown as ValidItemPath;
@@ -52,6 +58,15 @@ defineItems({
 			Blade: {
 				defaultData: { damage: 10, maxDurability: 100 },
 				serdes: requiredDeltaSerdes as never,
+			},
+		},
+	},
+	RequiredDeltaPrivate: {
+		children: {
+			Blade: {
+				defaultData: { damage: 10, maxDurability: 100, secret: 42 },
+				privateKeys: ["secret"],
+				serdes: requiredPrivateSerdes as never,
 			},
 		},
 	},
@@ -149,6 +164,15 @@ function decodeRequiredDeltaPayload(serializedItem: ItemData): Partial<RequiredD
 		blobs: (serializedItem as { blobs?: Array<defined> }).blobs,
 		buf: (serializedItem as { buf?: buffer }).buf,
 	}) as Partial<RequiredDeltaTestData>;
+}
+
+function decodeRequiredPrivatePayload(
+	serializedItem: ItemData,
+): RequiredDeltaTestData & { secret?: number } {
+	return requiredPrivateSerdes.deserialize({
+		blobs: (serializedItem as { blobs?: Array<defined> }).blobs,
+		buf: (serializedItem as { buf?: buffer }).buf,
+	}) as RequiredDeltaTestData & { secret?: number };
 }
 
 function makeItem(
@@ -493,5 +517,58 @@ describe("item replication delta serdes", () => {
 		expect(data.damage).toBe(11);
 		expect(data.maxDurability).toBe(100);
 		expect(data.client).toEqual({ local: true });
+	});
+
+	it("should omit private keys when a required-field delta falls back to full item data", () => {
+		expect.assertions(4);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const serializer = createItemListSerializer<TestComponent, TestPayload>(undefined, reader);
+		const viewer = 3 as never;
+		const entityId = 402 as never;
+		const initialItems = [
+			makeItem(
+				requiredPrivatePath,
+				{ damage: 10, maxDurability: 100, secret: 42 },
+				1,
+				"guid-1",
+			),
+		];
+
+		serializer(
+			{ new: TestListComponent({ items: initialItems }) },
+			viewer,
+			entityId,
+			false,
+			true,
+		);
+
+		const delta = serializer(
+			{
+				new: TestListComponent({
+					items: [
+						makeItem(
+							requiredPrivatePath,
+							{ damage: 11, maxDurability: 100, secret: 42 },
+							1,
+							"guid-1",
+						),
+					],
+				}),
+				old: TestListComponent({ items: initialItems }),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(delta.items).toHaveLength(1);
+		expect(delta.items[0]!.guid).toBe(1);
+
+		const decoded = decodeRequiredPrivatePayload(delta.items[0]!);
+
+		expect(decoded).toEqual({ damage: 11, maxDurability: 100 });
+		expect(decoded.secret).toBeUndefined();
 	});
 });
