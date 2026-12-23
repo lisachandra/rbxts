@@ -36,6 +36,62 @@ describe("makeListableType", () => {
 		expect(list.transform([], executor)).toEqual(TransformResult.ok([]));
 	});
 
+	it("should return unique suggestions in order from a single input token", () => {
+		expect.assertions(1);
+
+		const list = makeListableType(
+			"unique",
+			singleType<string>(
+				"word",
+				(text) => TransformResult.ok(text),
+				() => ["Fire", "Ice"],
+			),
+		);
+
+		expect(list.suggestions!(["ember"], executor)).toEqual(["Fire", "Ice"]);
+	});
+
+	it("should collapse duplicate suggestions from one input token to the first occurrence", () => {
+		expect.assertions(1);
+
+		const list = makeListableType(
+			"duplicates",
+			singleType<string>(
+				"word",
+				(text) => TransformResult.ok(text),
+				() => ["Fire", "Fire", "Ice", "Fire"],
+			),
+		);
+
+		expect(list.suggestions!(["ember"], executor)).toEqual(["Fire", "Ice"]);
+	});
+
+	it("should concatenate suggestions across input tokens and keep the first occurrence of duplicates", () => {
+		expect.assertions(1);
+
+		const list = makeListableType(
+			"combined",
+			singleType<string>(
+				"word",
+				(text) => TransformResult.ok(text),
+				(text) => (text === "a" ? ["Fire", "Ice"] : ["Ice", "Water"]),
+			),
+		);
+
+		expect(list.suggestions!(["a", "b"], executor)).toEqual(["Fire", "Ice", "Water"]);
+	});
+
+	it("should return no suggestions when the wrapped type has no suggester", () => {
+		expect.assertions(1);
+
+		const list = makeListableType(
+			"plain",
+			singleType<string>("word", (text) => TransformResult.ok(text)),
+		);
+
+		expect(list.suggestions!(["a", "b"], executor)).toEqual([]);
+	});
+
 	it("should combine and deduplicate suggestions, and answer empty without a source suggester", () => {
 		expect.assertions(2);
 

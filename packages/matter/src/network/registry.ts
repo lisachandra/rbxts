@@ -106,6 +106,21 @@ export interface ReplicationCodecRegistration<
 	TComponent extends object = object,
 	TPayload extends object = object,
 > {
+	/**
+	 * Optional cleanup invoked when a viewer no longer replicates a component entity, for example
+	 * after a despawn or scope exclusion.
+	 *
+	 * @param playerEntityId - The viewer entity ID that forgot the component entity.
+	 * @param componentEntityId - The component entity ID the viewer no longer replicates.
+	 */
+	cleanupEntity?: (playerEntityId: AnyEntity, componentEntityId: AnyEntity) => void;
+	/**
+	 * Optional cleanup invoked when a viewer is disposed, for example when the player leaves and
+	 * their profile janitor is destroyed.
+	 *
+	 * @param playerEntityId - The viewer entity ID being disposed.
+	 */
+	cleanupViewer?: (playerEntityId: AnyEntity) => void;
 	component: () => Component<TComponent>;
 	deserializer: ClientDeserializerFn<TComponent, TPayload>;
 	mode?: ReplicationMode;

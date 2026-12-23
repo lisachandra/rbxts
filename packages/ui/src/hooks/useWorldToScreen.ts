@@ -1,6 +1,6 @@
 import { useBindingListener } from "@rbxts/pretty-react-hooks";
 import type { Binding } from "@rbxts/react";
-import { useBinding, useCallback, useContext } from "@rbxts/react";
+import { useBinding, useCallback, useContext, useEffect } from "@rbxts/react";
 import { Workspace } from "@rbxts/services";
 
 import AppContext from "../context";
@@ -43,7 +43,13 @@ export function projectWorldToScreen(
 	};
 }
 
-/** Hook to project a world position to screen space with distance scaling. */
+/**
+ * Hook to project a world position to screen space with distance scaling.
+ *
+ * @remarks
+ *   Recomputes when `worldPosition`, `size`, or the context `px` function changes, and resets to an
+ *   off-screen empty result when the camera is unavailable or the point is behind it.
+ */
 export function useWorldToScreen(
 	worldPosition: Binding<Vector3>,
 	size: Binding<Vector2>,
@@ -55,20 +61,25 @@ export function useWorldToScreen(
 		size: new UDim2(),
 	});
 
-	useBindingListener(
-		worldPosition,
-		useCallback(
-			(position: Vector3) => {
-				const result = projectWorldToScreen(position, size.getValue(), px);
-				if (result) {
-					setData(result);
-				} else {
-					setData({ onScreen: false, position: new UDim2(), size: new UDim2() });
-				}
-			},
-			[px],
-		),
-	);
+	const update = useCallback(() => {
+		const result = projectWorldToScreen(worldPosition.getValue(), size.getValue(), px);
+		if (result) {
+			setData(result);
+		} else {
+			setData({ onScreen: false, position: new UDim2(), size: new UDim2() });
+		}
+	}, [worldPosition, size, px]);
+
+	useBindingListener(worldPosition, update);
+	useBindingListener(size, update);
+
+	/*
+	 * `useBindingListener` only re-runs on binding identity changes, so recompute when the context
+	 * swaps `px` (which changes `update`'s identity).
+	 */
+	useEffect(() => {
+		update();
+	}, [update]);
 
 	return data;
 }

@@ -41,16 +41,28 @@ function validateItemPickup(
 	return humanoid.RootPart!.Position.sub(model.GetPivot().Position).Magnitude <= pickupRange;
 }
 
+type HotbarEquipResult =
+	| { readonly status: "rejected" }
+	| { readonly status: "unchanged" }
+	| { readonly itemPointers: ServerState["itemPointers"]; readonly status: "moved" };
+
 function handleHotbarEquip(
 	world: World,
 	entityId: AnyEntity,
 	itemPointers: ServerState["itemPointers"],
 	guid: string,
 	destination: boolean,
-): N<ServerState["itemPointers"]> {
-	const hotbar = world.get(entityId, Components.Hotbar)!;
+): HotbarEquipResult {
+	const hotbar = world.get(entityId, Components.Hotbar);
+	if (hotbar === undefined) {
+		Log.Debug(
+			`[itemManager] rejected MoveItem for guid ${guid}: the player entity has no Hotbar`,
+		);
+		return { status: "rejected" };
+	}
+
 	if (hotbar.equipped !== guid) {
-		return;
+		return { status: "unchanged" };
 	}
 
 	for (const hotbarItem of hotbar.items) {
@@ -58,10 +70,22 @@ function handleHotbarEquip(
 			continue;
 		}
 
-		return moveItemTo(world, entityId, undefined, itemPointers, hotbarItem.guid, destination);
+		const moved = moveItemTo(
+			world,
+			entityId,
+			undefined,
+			itemPointers,
+			hotbarItem.guid,
+			destination,
+		);
+		if (moved === undefined) {
+			return { status: "unchanged" };
+		}
+
+		return { itemPointers: moved, status: "moved" };
 	}
 
-	return undefined;
+	return { status: "unchanged" };
 }
 
 /* Moves an item between a player's inventory and hotbar, validating the action. */
@@ -87,14 +111,29 @@ function moveItemTo(
 	const { container: location, entityId: pointerEntityId, item } = held;
 	const arrival = destination ? "Inventory" : "Hotbar";
 
+	const destinationContainer =
+		arrival === "Inventory"
+			? world.get(entityId, Components.Inventory)
+			: world.get(entityId, Components.Hotbar);
+	if (destinationContainer === undefined) {
+		Log.Debug(
+			`[itemManager] rejected MoveItem for guid ${guid}: the player entity has no ${arrival}`,
+		);
+		return;
+	}
+
 	if (arrival === location || (arrival === "Hotbar" && !getItemTool(item.id))) {
 		return;
 	}
 
 	if (arrival === "Inventory") {
-		const hotbarChange = handleHotbarEquip(world, entityId, itemPointers, guid, destination);
-		if (hotbarChange) {
-			return hotbarChange;
+		const equip = handleHotbarEquip(world, entityId, itemPointers, guid, destination);
+		if (equip.status === "rejected") {
+			return;
+		}
+
+		if (equip.status === "moved") {
+			return equip.itemPointers;
 		}
 	}
 
@@ -110,7 +149,12 @@ function moveItemTo(
 	return { ...itemPointers, [guid]: encodeItemPointer(entityId, arrival) };
 }
 
-/* Drops an item from the player's inventory or hotbar into the world. */
+/*
+ * Drops an item from the player's inventory or hotbar into the world. Keys the spawned pointer by
+ * the dropped item's GUID: a whole-stack drop reuses the requested GUID and overwrites its source
+ * pointer, while a split drop mints a fresh GUID for the removed portion and leaves the original
+ * GUID pointing at the remaining stack.
+ */
 function dropItem(
 	world: World,
 	entityId: AnyEntity,
@@ -133,7 +177,7 @@ function dropItem(
 	const cf = humanoid.RootPart!.CFrame.mul(new CFrame(0, 0, -1));
 
 	const spawnedEntityId = spawnItem(world, item, cf);
-	return { ...itemPointers, [guid]: encodeItemPointer(spawnedEntityId) };
+	return { ...itemPointers, [item.guid]: encodeItemPointer(spawnedEntityId) };
 }
 
 function handlePlayerToolEquip(profile: Components["Profile"], equippedTool: N<Tool>): void {
@@ -184,6 +228,32 @@ function resyncItems(state: ServerState, player: Player, guid: string): void {
 	}
 }
 
+interface ItemRequest {
+	readonly entityId: AnyEntity;
+	readonly guid: string;
+}
+
+function resolveItemRequest(
+	world: World,
+	player: Player,
+	flippedItemGUIDMap: Record<string, string>,
+	numericGuid: number,
+): N<ItemRequest> {
+	const entityId = player.GetAttribute<AnyEntity>("serverEntityId");
+	if (entityId === undefined || !world.contains(entityId)) {
+		Log.Debug("[itemManager] rejected item packet: player entity is unavailable");
+		return undefined;
+	}
+
+	const guid: N<string> = flippedItemGUIDMap[numericGuid];
+	if (guid === undefined) {
+		Log.Debug(`[itemManager] rejected item packet: unknown item guid ${numericGuid}`);
+		return undefined;
+	}
+
+	return { entityId, guid };
+}
+
 function handleMoveItemPacket(
 	world: World,
 	newItemPointers: ServerState["itemPointers"],
@@ -196,12 +266,20 @@ function handleMoveItemPacket(
 		return newItemPointers;
 	}
 
-	const entityId = player.GetAttribute<AnyEntity>("serverEntityId")!;
-	const guid = flippedItemGUIDMap[data.guid]!;
+	const request = resolveItemRequest(world, player, flippedItemGUIDMap, data.guid);
+	if (request === undefined) {
+		return newItemPointers;
+	}
 
 	return (
-		moveItemTo(world, entityId, humanoid, newItemPointers, guid, data.destination) ??
-		newItemPointers
+		moveItemTo(
+			world,
+			request.entityId,
+			humanoid,
+			newItemPointers,
+			request.guid,
+			data.destination,
+		) ?? newItemPointers
 	);
 }
 
@@ -217,11 +295,14 @@ function handleDropItemPacket(
 		return newItemPointers;
 	}
 
-	const entityId = player.GetAttribute<AnyEntity>("serverEntityId")!;
-	const guid = flippedItemGUIDMap[data.guid]!;
+	const request = resolveItemRequest(world, player, flippedItemGUIDMap, data.guid);
+	if (request === undefined) {
+		return newItemPointers;
+	}
 
 	return (
-		dropItem(world, entityId, humanoid, newItemPointers, guid, data.amount) ?? newItemPointers
+		dropItem(world, request.entityId, humanoid, newItemPointers, request.guid, data.amount) ??
+		newItemPointers
 	);
 }
 
@@ -272,12 +353,20 @@ function system(world: World, crate: Crate<ServerState>): void {
 		newItemPointers =
 			handleMoveItemPacket(world, newItemPointers, player, flippedItemGUIDMap, data) ??
 			newItemPointers;
+
+		/*
+		 * Matter defers world writes until after the system returns. Flush each packet's mutations so
+		 * the next item packet in this pass resolves and reads the state this handler produced.
+		 */
+		world.commitCommands();
 	}
 
 	for (const [_, player, data] of useMessage(messaging.server, Message.DropItem)) {
 		newItemPointers =
 			handleDropItemPacket(world, newItemPointers, player, flippedItemGUIDMap, data) ??
 			newItemPointers;
+
+		world.commitCommands();
 	}
 
 	newItemPointers = updateItemPointers(world, newItemPointers);

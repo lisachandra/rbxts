@@ -12,7 +12,7 @@ import type { Item } from "@lisachandra/matter/components";
 import { defineItems } from "@lisachandra/matter/items";
 import { getNumericItemIdFromId } from "@lisachandra/matter/utils/item/lookup";
 import { beforeAll, beforeEach, describe, expect, it } from "@rbxts/jest-globals";
-import { component, World } from "@rbxts/matter";
+import { type AnyEntity, component, World } from "@rbxts/matter";
 import createSerializer, { type u16 } from "@rbxts/serio";
 import { Workspace } from "@rbxts/services";
 
@@ -21,12 +21,20 @@ import { Workspace } from "@rbxts/services";
  * This must happen before any codec logic runs, and must share the same module instance as the
  * codecs (achieved by importing `@lisachandra/matter/items`).
  */
+/*
+ * Optional fields exercise the partial-delta encoding path: a changed data key serializes without
+ * its unchanged sibling, so the #110 snapshot spec can assert only the changed field reaches the
+ * wire. Required-field serdes fall back to full replicated item data for changed items (covered in
+ * item.spec.ts); see #125.
+ */
+const swordSerdes = createSerializer<{ damage?: u16; maxDurability?: u16 }>();
+
 defineItems({
 	Weapon: {
 		children: {
 			Sword: {
 				defaultData: { damage: 10, maxDurability: 100 },
-				serdes: createSerializer<{ damage: u16; maxDurability: u16 }>() as never,
+				serdes: swordSerdes as never,
 			},
 		},
 		description: "Weapons category",
@@ -238,6 +246,370 @@ describe("createItemListSerializer", () => {
 		expect(second.items).toHaveLength(0);
 	});
 
+	it("should send the full initial item list to each viewer of the same component entity", () => {
+		expect.assertions(8);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1, "guid-2": 2 });
+		const serializer = createItemListSerializer<TestComponent, TestPayload>(undefined, reader);
+		const entityId = 500 as never;
+		const viewerA = 10 as never;
+		const viewerB = 11 as never;
+
+		const items = () => [
+			makeItem({ damage: 10 }, 1, "guid-1"),
+			makeItem({ damage: 20 }, 2, "guid-2"),
+		];
+
+		const aInitial = serializer(
+			{ new: TestListComponent({ items: items() }) },
+			viewerA,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+		const bInitial = serializer(
+			{ new: TestListComponent({ items: items() }) },
+			viewerB,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(aInitial.items.size()).toBe(2);
+		expect(bInitial.items.size()).toBe(2);
+		expect((bInitial.items[0] as { amount: number }).amount).toBe(1);
+		expect(bInitial.items[0]!.guid).toBe(1);
+
+		const aDelta = serializer(
+			{
+				new: TestListComponent({
+					items: [
+						makeItem({ damage: 11 }, 1, "guid-1"),
+						makeItem({ damage: 20 }, 2, "guid-2"),
+					],
+				}),
+				old: TestListComponent({ items: items() }),
+			},
+			viewerA,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(aDelta.items.size()).toBe(1);
+		expect(aDelta.items[0]!.guid).toBe(1);
+
+		const bDelta = serializer(
+			{
+				new: TestListComponent({
+					items: [
+						makeItem({ damage: 10 }, 1, "guid-1"),
+						makeItem({ damage: 21 }, 2, "guid-2"),
+					],
+				}),
+				old: TestListComponent({ items: items() }),
+			},
+			viewerB,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(bDelta.items.size()).toBe(1);
+		expect(bDelta.items[0]!.guid).toBe(2);
+	});
+
+	it("should send only the changed item's delta after an unchanged sibling survives a prior update", () => {
+		expect.assertions(6);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1, "guid-2": 2 });
+		const serializer = createItemListSerializer<TestComponent, TestPayload>(undefined, reader);
+		const viewer = 20 as never;
+		const entityId = 501 as never;
+
+		const initialItems = () => [
+			makeItem({ damage: 10, maxDurability: 100 }, 1, "guid-1"),
+			makeItem({ damage: 20, maxDurability: 100 }, 1, "guid-2"),
+		];
+
+		const initial = serializer(
+			{ new: TestListComponent({ items: initialItems() }) },
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(initial.items.size()).toBe(2);
+
+		const firstUpdateItems = () => [
+			makeItem({ damage: 11, maxDurability: 100 }, 1, "guid-1"),
+			makeItem({ damage: 20, maxDurability: 100 }, 1, "guid-2"),
+		];
+		const first = serializer(
+			{
+				new: TestListComponent({ items: firstUpdateItems() }),
+				old: TestListComponent({ items: initialItems() }),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(first.items.size()).toBe(1);
+		expect(first.items[0]!.guid).toBe(1);
+
+		const second = serializer(
+			{
+				new: TestListComponent({
+					items: [
+						makeItem({ damage: 11, maxDurability: 100 }, 1, "guid-1"),
+						makeItem({ damage: 21, maxDurability: 100 }, 1, "guid-2"),
+					],
+				}),
+				old: TestListComponent({ items: firstUpdateItems() }),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(second.items.size()).toBe(1);
+		expect(second.items[0]!.guid).toBe(2);
+
+		const decoded = swordSerdes.deserialize({
+			blobs: (second.items[0] as { blobs?: Array<defined> }).blobs,
+			buf: (second.items[0] as { buf?: buffer }).buf,
+		}) as Partial<TestData>;
+
+		expect(decoded).toEqual({ damage: 21 });
+	});
+
+	it("should return a removal and reset the viewer's items when the component is removed", () => {
+		expect.assertions(5);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const serializer = createItemListSerializer<TestComponent, TestPayload>(undefined, reader);
+		const viewer = 30 as never;
+		const entityId = 502 as never;
+		const items = () => [makeItem({ damage: 10 }, 1, "guid-1")];
+		const itemListComponent = TestListComponent({ items: items() });
+
+		const initial = serializer(
+			{ new: itemListComponent },
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(initial.items.size()).toBe(1);
+
+		const removal = serializer({ old: itemListComponent }, viewer, entityId, false, true);
+
+		expect(removal).toBeUndefined();
+
+		const unknownViewerRemoval = serializer(
+			{ old: itemListComponent },
+			99 as never,
+			entityId,
+			false,
+			true,
+		);
+
+		expect(unknownViewerRemoval).toBeUndefined();
+
+		const fresh = serializer(
+			{ new: TestListComponent({ items: items() }) },
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(fresh.items.size()).toBe(1);
+		expect(fresh.items[0]!.guid).toBe(1);
+	});
+
+	it("should skip extras hooks when returning a component removal", () => {
+		expect.assertions(3);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		let extrasCalls = 0;
+		const serializer = createItemListSerializer<TestComponent, TestPayload>(() => {
+			extrasCalls += 1;
+			return {};
+		}, reader);
+		const viewer = 31 as never;
+		const entityId = 506 as never;
+		const itemListComponent = TestListComponent({ items: [makeItem({}, 1, "guid-1")] });
+
+		serializer({ new: itemListComponent }, viewer, entityId, false, true);
+
+		expect(extrasCalls).toBe(1);
+
+		const removal = serializer({ old: itemListComponent }, viewer, entityId, false, true);
+
+		expect(removal).toBeUndefined();
+		expect(extrasCalls).toBe(1);
+	});
+
+	it("should send a full item list when an entity id is reused without a prior removal", () => {
+		expect.assertions(6);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1, "guid-2": 2 });
+		const serializer = createItemListSerializer<TestComponent, TestPayload>(undefined, reader);
+		const viewer = 40 as never;
+		const entityA = 503 as never;
+		const entityB = 504 as never;
+
+		const entityAItems = () => [makeItem({ damage: 10, maxDurability: 100 }, 1, "guid-1")];
+		const entityBItems = () => [makeItem({ damage: 20, maxDurability: 100 }, 1, "guid-2")];
+
+		const aInitial = serializer(
+			{ new: TestListComponent({ items: entityAItems() }) },
+			viewer,
+			entityA,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(aInitial.items.size()).toBe(1);
+
+		const bInitial = serializer(
+			{ new: TestListComponent({ items: entityBItems() }) },
+			viewer,
+			entityB,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(bInitial.items.size()).toBe(1);
+
+		// A fresh entity lifetime reuses the same viewer/entity key without a removal record.
+		const reused = serializer(
+			{ new: TestListComponent({ items: entityAItems() }) },
+			viewer,
+			entityA,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(reused.items.size()).toBe(1);
+		expect(reused.items[0]!.guid).toBe(1);
+
+		const bDelta = serializer(
+			{
+				new: TestListComponent({
+					items: [makeItem({ damage: 21, maxDurability: 100 }, 1, "guid-2")],
+				}),
+				old: TestListComponent({ items: entityBItems() }),
+			},
+			viewer,
+			entityB,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(bDelta.items.size()).toBe(1);
+
+		const decoded = swordSerdes.deserialize({
+			blobs: (bDelta.items[0] as { blobs?: Array<defined> }).blobs,
+			buf: (bDelta.items[0] as { buf?: buffer }).buf,
+		}) as Partial<TestData>;
+
+		expect(decoded).toEqual({ damage: 21 });
+	});
+
+	it("should keep amount-only updates and guid-only removals working per viewer", () => {
+		expect.assertions(10);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1, "guid-2": 2 });
+		const serializer = createItemListSerializer<TestComponent, TestPayload>(undefined, reader);
+		const viewer = 50 as never;
+		const entityId = 505 as never;
+		const items = () => [
+			makeItem({ damage: 10 }, 1, "guid-1"),
+			makeItem({ damage: 20 }, 1, "guid-2"),
+		];
+
+		const initial = serializer(
+			{ new: TestListComponent({ items: items() }) },
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(initial.items.size()).toBe(2);
+
+		const amountItems = () => [
+			makeItem({ damage: 10 }, 2, "guid-1"),
+			makeItem({ damage: 20 }, 1, "guid-2"),
+		];
+		const amountUpdate = serializer(
+			{
+				new: TestListComponent({ items: amountItems() }),
+				old: TestListComponent({ items: items() }),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(amountUpdate.items.size()).toBe(1);
+		expect(amountUpdate.items[0]!.guid).toBe(1);
+		expect((amountUpdate.items[0] as { amount: number }).amount).toBe(2);
+
+		const unchanged = serializer(
+			{
+				new: TestListComponent({ items: amountItems() }),
+				old: TestListComponent({ items: amountItems() }),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(unchanged.items.size()).toBe(0);
+
+		const withoutGuid2 = () => [makeItem({ damage: 10 }, 2, "guid-1")];
+		const removal = serializer(
+			{
+				new: TestListComponent({ items: withoutGuid2() }),
+				old: TestListComponent({ items: amountItems() }),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(removal.items.size()).toBe(1);
+		expect(removal.items[0]!.guid).toBe(2);
+		expect("id" in removal.items[0]!).toBe(false);
+
+		const finalAmount = serializer(
+			{
+				new: TestListComponent({
+					items: [makeItem({ damage: 10 }, 3, "guid-1")],
+				}),
+				old: TestListComponent({ items: withoutGuid2() }),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(finalAmount.items.size()).toBe(1);
+		expect((finalAmount.items[0] as { amount: number }).amount).toBe(3);
+	});
+
 	it("should isolate replication state between distinct entity IDs", () => {
 		expect.assertions(2);
 
@@ -360,6 +732,40 @@ describe("createItemListSerializer", () => {
 });
 
 describe("createItemListCodecRegistration", () => {
+	const createCleanupFixture = () => {
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const registration = createItemListCodecRegistration<TestComponent, TestPayload>({
+			component: Components.Inventory,
+			componentKey: "Inventory",
+			mode: "owner",
+			reader,
+		});
+		const items = () => [makeItem({}, 1, "guid-1")];
+		const seed = (viewer: AnyEntity, entity: AnyEntity) => {
+			registration.serializer(
+				{ new: TestListComponent({ items: items() }) },
+				viewer,
+				entity,
+				false,
+				true,
+			);
+		};
+
+		const delta = (viewer: AnyEntity, entity: AnyEntity) =>
+			registration.serializer(
+				{
+					new: TestListComponent({ items: items() }),
+					old: TestListComponent({ items: items() }),
+				},
+				viewer,
+				entity,
+				false,
+				true,
+			) as TestPayload;
+
+		return { delta, registration, seed };
+	};
+
 	it("should produce valid replication registrations compatible with registry.register", () => {
 		expect.assertions(4);
 
@@ -374,6 +780,52 @@ describe("createItemListCodecRegistration", () => {
 		expect(registration.mode).toBe("owner");
 		expect(typeIs(registration.serializer, "function")).toBe(true);
 		expect(typeIs(registration.deserializer, "function")).toBe(true);
+	});
+
+	it("should clear only the matching viewer/entity snapshot when the entity cleanup callback runs", () => {
+		expect.assertions(4);
+
+		const { delta, registration, seed } = createCleanupFixture();
+		const viewerA = 70 as never;
+		const viewerB = 71 as never;
+		const entityA = 600 as never;
+		const entityB = 601 as never;
+
+		seed(viewerA, entityA);
+		seed(viewerA, entityB);
+		seed(viewerB, entityA);
+
+		expect(registration.cleanupEntity).toBeDefined();
+
+		registration.cleanupEntity!(viewerA, entityA);
+
+		expect(delta(viewerA, entityA).items.size()).toBe(1);
+		expect(delta(viewerA, entityB).items.size()).toBe(0);
+		expect(delta(viewerB, entityA).items.size()).toBe(0);
+	});
+
+	it("should clear all of a viewer's snapshots when the viewer cleanup callback runs", () => {
+		expect.assertions(4);
+
+		const { delta, registration, seed } = createCleanupFixture();
+		const viewerA = 72 as never;
+		const viewerB = 73 as never;
+		const entityA = 602 as never;
+		const entityB = 603 as never;
+
+		seed(viewerA, entityA);
+		seed(viewerA, entityB);
+		seed(viewerB, entityA);
+
+		expect(registration.cleanupViewer).toBeDefined();
+
+		registration.cleanupViewer!(viewerA);
+		registration.cleanupViewer!(viewerA);
+		registration.cleanupViewer!(999 as never);
+
+		expect(delta(viewerA, entityA).items.size()).toBe(1);
+		expect(delta(viewerA, entityB).items.size()).toBe(1);
+		expect(delta(viewerB, entityA).items.size()).toBe(0);
 	});
 });
 

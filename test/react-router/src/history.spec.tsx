@@ -97,6 +97,172 @@ describe("history", () => {
 
 		expect(history.location.state).toEqual({ value: 2 });
 	});
+
+	it("should clamp an out-of-range initial index to the valid bounds", () => {
+		expect.assertions(4);
+
+		expect(new History(["/a", "/b"], 0).location.path).toBe("/a");
+		expect(new History(["/a", "/b"], -5).location.path).toBe("/a");
+		expect(new History(["/a", "/b"], 3).location.path).toBe("/b");
+		expect(new History(["/a", "/b"], 99).location.path).toBe("/b");
+	});
+
+	it("should normalize empty initial entries to a root entry", () => {
+		expect.assertions(6);
+
+		const defaulted = new History([]);
+
+		expect(defaulted.location.path).toBe("/");
+		expect(defaulted.location.state).toEqual({});
+
+		const indexed = new History([], 99);
+
+		expect(indexed.location.path).toBe("/");
+
+		defaulted.push("/next");
+
+		expect(defaulted.location.path).toBe("/next");
+
+		defaulted.goBack();
+
+		expect(defaulted.location.path).toBe("/");
+		expect(defaulted.location.state).toEqual({});
+	});
+
+	it("should replace the active middle entry without discarding forward entries", () => {
+		expect.assertions(8);
+
+		const history = new History(["/a", "/b", "/c"], 2);
+		const changes = new Array<[string, object]>();
+		history.onChanged.Connect((path, state) => {
+			changes.push([path, state]);
+		});
+
+		const state = { tab: "audio" };
+		history.replace("/x", state);
+
+		expect(history.location.path).toBe("/x");
+		expect(history.location.state).toBe(state);
+		expect(changes).toEqual([["/x", state]]);
+
+		history.goBack();
+
+		expect(history.location.path).toBe("/a");
+
+		history.goForward();
+
+		expect(history.location.path).toBe("/x");
+		expect(history.location.state).toBe(state);
+
+		history.goForward();
+
+		expect(history.location.path).toBe("/c");
+		expect(history.location.state).toEqual({});
+	});
+
+	it("should replace the active last entry without changing length or index", () => {
+		expect.assertions(5);
+
+		const history = new History(["/a", "/b"], 2);
+		const state = { tab: "profile" };
+		history.replace("/x", state);
+
+		expect(history.location.path).toBe("/x");
+		expect(history.location.state).toBe(state);
+
+		history.goBack();
+
+		expect(history.location.path).toBe("/a");
+
+		history.goForward();
+
+		expect(history.location.path).toBe("/x");
+		expect(history.location.state).toBe(state);
+	});
+
+	it("should start at the last entry by default and navigate back", () => {
+		expect.assertions(4);
+
+		const history = new History(["/", "/players"]);
+		const changes = new Array<string>();
+		history.onChanged.Connect((path) => {
+			changes.push(path);
+		});
+
+		expect(history.location.path).toBe("/players");
+
+		history.goBack();
+
+		expect(history.location.path).toBe("/");
+
+		history.goForward();
+
+		expect(history.location.path).toBe("/players");
+		expect(changes).toEqual(["/", "/players"]);
+	});
+
+	it("should clamp go offsets to the history bounds", () => {
+		expect.assertions(5);
+
+		const history = new History(["/a", "/b", "/c"]);
+		const changes = new Array<string>();
+		history.onChanged.Connect((path) => {
+			changes.push(path);
+		});
+
+		history.go(-99);
+
+		expect(history.location.path).toBe("/a");
+
+		history.go(-1);
+
+		expect(history.location.path).toBe("/a");
+
+		history.go(99);
+
+		expect(history.location.path).toBe("/c");
+
+		history.goForward();
+
+		expect(history.location.path).toBe("/c");
+		expect(changes).toEqual(["/a", "/a", "/c", "/c"]);
+	});
+
+	it("should keep a dense history after truncating forward entries", () => {
+		expect.assertions(8);
+
+		const history = new History(["/a", "/b", "/c", "/d"], 2);
+		const changes = new Array<string>();
+		history.onChanged.Connect((path) => {
+			changes.push(path);
+		});
+
+		history.push("/e", { from: "push" });
+
+		expect(history.location.path).toBe("/e");
+		expect(history.location.state).toEqual({ from: "push" });
+
+		history.goForward();
+
+		expect(history.location.path).toBe("/e");
+
+		history.goBack();
+
+		expect(history.location.path).toBe("/b");
+
+		history.goBack();
+
+		expect(history.location.path).toBe("/a");
+
+		history.goToEnd();
+
+		expect(history.location.path).toBe("/e");
+
+		history.goForward();
+
+		expect(history.location.path).toBe("/e");
+		expect(changes).toEqual(["/e", "/e", "/b", "/a", "/e", "/e"]);
+	});
 });
 
 describe("router components", () => {

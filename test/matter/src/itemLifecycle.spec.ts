@@ -40,6 +40,7 @@ interface TestItem {
 	data: { healAmount: number };
 	guid: string;
 	id: ValidItemPath;
+	tool?: Tool;
 }
 
 function potion(guid: string, amount = 1): TestItem {
@@ -413,6 +414,62 @@ describe("item lifecycle", () => {
 			 */
 			expect(removed).toBeDefined();
 			expect(tool.Parent).toBeUndefined();
+		});
+
+		it("should keep a hotbar stack's tool attached and clear it from a partial split copy", async () => {
+			expect.assertions(9);
+
+			const tool = new Instance("Tool");
+			const container = new Instance("Folder");
+			tool.Parent = container;
+			const item: TestItem = { ...potion("g1", 5), tool };
+			const entity = world.spawn(
+				Components.Inventory({ items: [] }),
+				Components.Hotbar({ equipped: "", items: [item], order: ["g1"] }),
+			) as AnyEntity;
+			pointer("g1", `${entity}_Hotbar`);
+			await flush();
+
+			const removed = removeItem(world, "g1", 2);
+			const { items } = world.get(entity, Components.Hotbar)!;
+			const remaining = items[0]!;
+
+			expect(removed?.amount).toBe(2);
+			expect(removed?.guid).never.toBe("g1");
+			expect(removed?.tool).toBeUndefined();
+			expect(items.size()).toBe(1);
+			expect(remaining.amount).toBe(3);
+			expect(remaining.guid).toBe("g1");
+			expect(remaining.tool).toBe(tool);
+			expect(remaining.tool?.Parent).toBe(container);
+			expect(tool.Parent).toBe(container);
+
+			container.Destroy();
+		});
+
+		it("should detach a hotbar item's tool when its whole stack is removed", async () => {
+			expect.assertions(4);
+
+			const tool = new Instance("Tool");
+			const container = new Instance("Folder");
+			tool.Parent = container;
+			const item: TestItem = { ...potion("g1", 2), tool };
+			const entity = world.spawn(
+				Components.Inventory({ items: [] }),
+				Components.Hotbar({ equipped: "", items: [item], order: ["g1"] }),
+			) as AnyEntity;
+			pointer("g1", `${entity}_Hotbar`);
+			await flush();
+
+			const removed = removeItem(world, "g1");
+			const { items } = world.get(entity, Components.Hotbar)!;
+
+			expect(removed?.guid).toBe("g1");
+			expect(removed?.tool).toBe(tool);
+			expect(tool.Parent).toBeUndefined();
+			expect(items.size()).toBe(0);
+
+			container.Destroy();
 		});
 	});
 

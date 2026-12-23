@@ -53,7 +53,7 @@ export function makeListableType<T extends defined>(
 			}
 
 			suggestions = suggestions.filter(
-				(value, index) => suggestions.indexOf(value) !== index,
+				(value, index) => suggestions.indexOf(value) === index,
 			);
 			return suggestions;
 		})

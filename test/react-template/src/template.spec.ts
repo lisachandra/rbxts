@@ -1,4 +1,7 @@
-import ReactTemplate, { withoutShadowedCompanions } from "@lisachandra/react-template";
+import ReactTemplate, {
+	refreshTemplateDefault,
+	withoutShadowedCompanions,
+} from "@lisachandra/react-template";
 import { describe, expect, it } from "@rbxts/jest-globals";
 
 describe("reactTemplate", () => {
@@ -81,5 +84,92 @@ describe("reactTemplate", () => {
 		expect.assertions(1);
 
 		expect(ReactTemplate.children).toBe("templateChildren");
+	});
+
+	it("should refresh a truthy default when the property changes to another truthy value", () => {
+		expect.assertions(5);
+
+		const defaults = {
+			Size: new UDim2(1, 0, 1, 0),
+			Text: "before",
+			Visible: true,
+		};
+
+		expect(refreshTemplateDefault(defaults, "Text", "after")).toBe(true);
+		expect(defaults.Text).toBe("after");
+
+		const resized = new UDim2(0, 200, 1, 0);
+
+		expect(refreshTemplateDefault(defaults, "Size", resized)).toBe(true);
+		expect(defaults.Size).toBe(resized);
+		expect(defaults.Visible).toBe(true);
+	});
+
+	it("should ignore properties the template did not fetch", () => {
+		expect.assertions(5);
+
+		const defaults = { Name: "Template", Visible: true };
+		const parent = new Instance("Folder");
+
+		expect(refreshTemplateDefault(defaults, "Parent", parent)).toBe(false);
+		expect(refreshTemplateDefault(defaults, "ClassName", "Folder")).toBe(false);
+		expect((defaults as Record<string, unknown>).Parent).toBeUndefined();
+		expect((defaults as Record<string, unknown>).ClassName).toBeUndefined();
+		expect(defaults).toEqual({ Name: "Template", Visible: true });
+
+		parent.Destroy();
+	});
+
+	it("should update a truthy default when the property changes to a falsy value", () => {
+		expect.assertions(6);
+
+		const defaults = { Count: 1, Text: "on", Visible: true };
+
+		expect(refreshTemplateDefault(defaults, "Visible", false)).toBe(true);
+		expect(defaults.Visible).toBe(false);
+
+		expect(refreshTemplateDefault(defaults, "Text", "")).toBe(true);
+		expect(defaults.Text).toBe("");
+
+		expect(refreshTemplateDefault(defaults, "Count", 0)).toBe(true);
+		expect(defaults.Count).toBe(0);
+	});
+
+	it("should repeatedly update a falsy default across truthy and falsy values", () => {
+		expect.assertions(10);
+
+		const defaults = { Count: 0, Text: "", Visible: false };
+
+		expect(refreshTemplateDefault(defaults, "Visible", true)).toBe(true);
+		expect(defaults.Visible).toBe(true);
+
+		expect(refreshTemplateDefault(defaults, "Visible", false)).toBe(true);
+		expect(defaults.Visible).toBe(false);
+
+		expect(refreshTemplateDefault(defaults, "Visible", true)).toBe(true);
+		expect(defaults.Visible).toBe(true);
+
+		expect(refreshTemplateDefault(defaults, "Count", 3)).toBe(true);
+		expect(defaults.Count).toBe(3);
+
+		expect(refreshTemplateDefault(defaults, "Text", "filled")).toBe(true);
+		expect(defaults.Text).toBe("filled");
+	});
+
+	it("should leave the defaults untouched when the property value is unchanged", () => {
+		expect.assertions(8);
+
+		const color = new Color3(1, 0, 0);
+		const defaults = { Color: color, Count: 0, Text: "same", Visible: false };
+
+		expect(refreshTemplateDefault(defaults, "Text", "same")).toBe(false);
+		expect(refreshTemplateDefault(defaults, "Visible", false)).toBe(false);
+		expect(refreshTemplateDefault(defaults, "Count", 0)).toBe(false);
+		expect(refreshTemplateDefault(defaults, "Color", new Color3(1, 0, 0))).toBe(false);
+
+		expect(defaults.Text).toBe("same");
+		expect(defaults.Visible).toBe(false);
+		expect(defaults.Count).toBe(0);
+		expect(defaults.Color).toBe(color);
 	});
 });

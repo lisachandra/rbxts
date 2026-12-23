@@ -1,5 +1,5 @@
 import { store } from "@lisachandra/core";
-import { HookConnector } from "@lisachandra/matter";
+import { type ChangeRecord, HookConnector } from "@lisachandra/matter";
 import { describeEachReactMode } from "@lisachandra/test/react";
 import { useComponentRecord } from "@lisachandra/ui/hooks/useComponentRecord";
 import { afterEach, describe, expect, it } from "@rbxts/jest-globals";
@@ -142,6 +142,126 @@ describe("useComponentRecord", () => {
 			unmount();
 
 			expect(requestCount()).toBe(before);
+		});
+
+		it("should clear the record when the observed entity has no component", () => {
+			expect.assertions(5);
+
+			const world = new World();
+			store.world = world as never;
+			const populated = world.spawn(testComponent({ value: 1 })) as AnyEntity;
+			const bare = world.spawn() as AnyEntity;
+
+			let latest: N<ChangeRecord<{ value: number }>>;
+			let observed = populated;
+
+			function TestComponent() {
+				latest = useComponentRecord(observed, testComponent);
+				return <></>;
+			}
+
+			const { rerender, unmount } = render(<TestComponent />);
+
+			/*
+			 * Settle the effect's seed update before reading the record; the first render still holds
+			 * the empty initial state and an effect-scheduled update may need a frame to commit.
+			 */
+			rerender(<TestComponent />);
+
+			expect(latest?.new?.value).toBe(1);
+
+			observed = bare;
+			rerender(<TestComponent />);
+			rerender(<TestComponent />);
+
+			expect(world.contains(bare)).toBe(true);
+			expect(latest).toBeUndefined();
+			expect(requestCount()).toBe(1);
+
+			unmount();
+
+			expect(requestCount()).toBe(0);
+
+			world.despawn(populated);
+			world.despawn(bare);
+		});
+
+		it("should clear the record when the observed entity is absent from the world", () => {
+			expect.assertions(5);
+
+			const world = new World();
+			store.world = world as never;
+			const populated = world.spawn(testComponent({ value: 2 })) as AnyEntity;
+			const absent = 1000 as AnyEntity;
+
+			let latest: N<ChangeRecord<{ value: number }>>;
+			let observed = populated;
+
+			function TestComponent() {
+				latest = useComponentRecord(observed, testComponent);
+				return <></>;
+			}
+
+			const { rerender, unmount } = render(<TestComponent />);
+
+			rerender(<TestComponent />);
+
+			expect(latest?.new?.value).toBe(2);
+
+			observed = absent;
+			rerender(<TestComponent />);
+			rerender(<TestComponent />);
+
+			expect(world.contains(absent)).toBe(false);
+			expect(latest).toBeUndefined();
+			expect(requestCount()).toBe(1);
+
+			unmount();
+
+			expect(requestCount()).toBe(0);
+
+			world.despawn(populated);
+		});
+
+		it("should retain a removal record delivered by the connector", () => {
+			expect.assertions(6);
+
+			const world = new World();
+			store.world = world as never;
+			const entityId = world.spawn(testComponent({ value: 3 })) as AnyEntity;
+
+			let latest: N<ChangeRecord<{ value: number }>>;
+
+			function TestComponent() {
+				latest = useComponentRecord(entityId, testComponent);
+				return <></>;
+			}
+
+			const { rerender, unmount } = render(<TestComponent />);
+
+			rerender(<TestComponent />);
+
+			let requestId: string | undefined;
+			for (const [id] of pairs(HookConnector.componentRecordRequests)) {
+				requestId = id;
+			}
+
+			expect(requestId).toBeDefined();
+
+			const removed = testComponent({ value: 3 });
+			HookConnector.componentRecordRequests[requestId!]!.callback({ old: removed });
+			rerender(<TestComponent />);
+
+			expect(latest).toBeDefined();
+			expect(latest!.old).toBe(removed);
+			expect(latest!.new).toBeUndefined();
+			expect(requestCount()).toBe(1);
+
+			unmount();
+
+			expect(requestCount()).toBe(0);
+
+			world.despawn(entityId);
 		});
 	});
 });

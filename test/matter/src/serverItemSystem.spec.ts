@@ -1,6 +1,7 @@
 import { store } from "@lisachandra/core/store";
 import { Message } from "@lisachandra/matter";
 import { Components } from "@lisachandra/matter/components";
+import type { Item } from "@lisachandra/matter/components";
 import { defineItems } from "@lisachandra/matter/items";
 import type { ValidItemPath } from "@lisachandra/matter/items";
 import { describe, expect, it } from "@rbxts/jest-globals";
@@ -8,7 +9,9 @@ import type { AnyEntity } from "@rbxts/matter";
 import { ReplicatedStorage, Workspace } from "@rbxts/services";
 
 import { createFakeRig, createFakeTool } from "./systemFixtures";
+import type { FakeRig } from "./systemFixtures";
 import { createCrate, createSystemHarness } from "./systemHarness";
+import type { CrateHarness, SystemHarness } from "./systemHarness";
 
 const potionPath = ["Consumable", "Potion"] as unknown as ValidItemPath;
 const rockPath = ["Consumable", "Rock"] as unknown as ValidItemPath;
@@ -65,6 +68,74 @@ function installItemFixtures(): ItemFixtures {
 function destroyItemFixtures(fixtures: ItemFixtures): void {
 	fixtures.modelRoot.Destroy();
 	fixtures.toolRoot.Destroy();
+}
+
+interface DropSetup {
+	crate: CrateHarness;
+	entity: AnyEntity;
+	fixtures: ItemFixtures;
+	harness: SystemHarness;
+	rig: FakeRig;
+}
+
+function setUpDrop(
+	items: Array<Item>,
+	itemGUIDMap: Record<string, number>,
+	hotbarItems: Array<Item> = [],
+): DropSetup {
+	const fixtures = installItemFixtures();
+	const rig = createFakeRig();
+	rig.rootPart.CFrame = new CFrame(new Vector3(0, 5, 0));
+	const crate = createCrate({ itemGUIDMap, itemPointers: {} });
+	const harness = createSystemHarness({ crate, systemKey: "serverItemManager" });
+	const entity = harness.world.spawn(
+		Components.Profile({ janitor: {} as never, player: rig.player }),
+		Components.Inventory({ items }),
+		Components.Hotbar({
+			equipped: "",
+			items: hotbarItems,
+			order: hotbarItems.map((item) => item.guid),
+		}),
+	) as AnyEntity;
+	rig.attributes.set("serverEntityId", entity);
+	harness.world.commitCommands();
+	harness.fire();
+
+	return { crate, entity, fixtures, harness, rig };
+}
+
+function dropItemPacket(setup: DropSetup, amount: number, numericGuid: number): void {
+	setup.harness.messaging.dispatch("server", Message.DropItem, setup.rig.player, {
+		amount,
+		guid: numericGuid,
+	});
+}
+
+function groundItems(setup: DropSetup): Array<{ entityId: AnyEntity; item: Item }> {
+	const result = new Array<{ entityId: AnyEntity; item: Item }>();
+	for (const [entityId, component] of setup.harness.world.query(Components.Items)) {
+		for (const item of component.items) {
+			result.push({ entityId, item });
+		}
+	}
+
+	return result;
+}
+
+function cleanupDrop(setup: DropSetup): void {
+	const groundEntities = new Array<AnyEntity>();
+	for (const [entityId, component] of setup.harness.world.query(Components.Items)) {
+		component.model.Destroy();
+		groundEntities.push(entityId);
+	}
+
+	for (const entityId of groundEntities) {
+		setup.harness.world.despawn(entityId);
+	}
+
+	setup.harness.world.despawn(setup.entity);
+	setup.harness.close();
+	destroyItemFixtures(setup.fixtures);
 }
 
 describe("server item system", () => {
@@ -391,5 +462,432 @@ describe("server item system", () => {
 		store.world = previousWorld;
 		store.shared.update({ itemPointers: () => previousPointers });
 		destroyItemFixtures(fixtures);
+	});
+});
+
+describe("server item system drop pointers", () => {
+	it("should preserve the source pointer and map the split GUID to the spawned ground item when a stack is split", () => {
+		expect.assertions(6);
+
+		const setup = setUpDrop([potion("g-drop", 4), potion("g-keep", 2)], {
+			"g-drop": 1,
+			"g-keep": 2,
+		});
+		dropItemPacket(setup, 2, 1);
+		setup.harness.fire();
+
+		const ground = groundItems(setup);
+		const inventory = setup.harness.world.get(setup.entity, Components.Inventory)!;
+		const splitItem = ground[0]!.item;
+		const groundEntityId = ground[0]!.entityId;
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(ground.size()).toBe(1);
+		expect(splitItem.guid).never.toBe("g-drop");
+		expect(splitItem.amount).toBe(2);
+		expect(inventory.items.find((item) => item.guid === "g-drop")?.amount).toBe(2);
+		expect(setup.crate.state.itemPointers).toEqual({
+			"g-drop": `${setup.entity}_Inventory`,
+			"g-keep": `${setup.entity}_Inventory`,
+			[splitItem.guid]: `${groundEntityId}`,
+		});
+
+		cleanupDrop(setup);
+	});
+
+	it("should map the original GUID to the spawned ground entity when dropping a whole stack", () => {
+		expect.assertions(6);
+
+		const setup = setUpDrop([potion("g-drop", 4), potion("g-keep", 2)], {
+			"g-drop": 1,
+			"g-keep": 2,
+		});
+		dropItemPacket(setup, 4, 1);
+		setup.harness.fire();
+
+		const ground = groundItems(setup);
+		const inventory = setup.harness.world.get(setup.entity, Components.Inventory)!;
+		const groundItem = ground[0]!.item;
+		const groundEntityId = ground[0]!.entityId;
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(ground.size()).toBe(1);
+		expect(groundItem.guid).toBe("g-drop");
+		expect(groundItem.amount).toBe(4);
+		expect(inventory.items).toEqual([potion("g-keep", 2)]);
+		expect(setup.crate.state.itemPointers).toEqual({
+			"g-drop": `${groundEntityId}`,
+			"g-keep": `${setup.entity}_Inventory`,
+		});
+
+		cleanupDrop(setup);
+	});
+
+	it("should resolve the remaining stack for a second DropItem in the same system pass after a split drop", () => {
+		expect.assertions(10);
+
+		const setup = setUpDrop([potion("g-drop", 4)], { "g-drop": 1 });
+		dropItemPacket(setup, 1, 1);
+		dropItemPacket(setup, 1, 1);
+		setup.harness.fire();
+
+		const ground = groundItems(setup);
+		const inventory = setup.harness.world.get(setup.entity, Components.Inventory)!;
+		const expectedPointers: Record<string, string> = {
+			"g-drop": `${setup.entity}_Inventory`,
+		};
+		for (const { entityId, item } of ground) {
+			expectedPointers[item.guid] = `${entityId}`;
+		}
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(ground.size()).toBe(2);
+		expect(ground[0]!.item.guid).never.toBe("g-drop");
+		expect(ground[1]!.item.guid).never.toBe("g-drop");
+		expect(ground[0]!.item.guid).never.toBe(ground[1]!.item.guid);
+		expect(ground[0]!.item.amount).toBe(1);
+		expect(ground[1]!.item.amount).toBe(1);
+		expect(inventory.items.size()).toBe(1);
+		expect(inventory.items[0]!.guid).toBe("g-drop");
+		expect(setup.crate.state.itemPointers).toEqual(expectedPointers);
+
+		cleanupDrop(setup);
+	});
+
+	it("should apply both partial DropItem amounts when packets share one system pass", () => {
+		expect.assertions(12);
+
+		const setup = setUpDrop([potion("g-drop", 4)], { "g-drop": 1 });
+		dropItemPacket(setup, 1, 1);
+		dropItemPacket(setup, 1, 1);
+		setup.harness.fire();
+
+		const ground = groundItems(setup);
+		const inventory = setup.harness.world.get(setup.entity, Components.Inventory)!;
+		const inventoryItem = inventory.items[0]!;
+		const expectedPointers: Record<string, string> = {
+			"g-drop": `${setup.entity}_Inventory`,
+		};
+		for (const { entityId, item } of ground) {
+			expectedPointers[item.guid] = `${entityId}`;
+		}
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(ground.size()).toBe(2);
+		expect(ground[0]!.item.guid).never.toBe("g-drop");
+		expect(ground[1]!.item.guid).never.toBe("g-drop");
+		expect(ground[0]!.item.guid).never.toBe(ground[1]!.item.guid);
+		expect(ground[0]!.item.amount).toBe(1);
+		expect(ground[1]!.item.amount).toBe(1);
+		expect(inventory.items.size()).toBe(1);
+		expect(inventoryItem.guid).toBe("g-drop");
+		expect(inventoryItem.amount).toBe(2);
+		expect(inventoryItem.amount + ground[0]!.item.amount + ground[1]!.item.amount).toBe(4);
+		expect(setup.crate.state.itemPointers).toEqual(expectedPointers);
+
+		cleanupDrop(setup);
+	});
+
+	it("should let a same-pass DropItem see an earlier MoveItemTo transfer", () => {
+		expect.assertions(10);
+
+		const setup = setUpDrop([], { "g-mixed": 1 }, [potion("g-mixed", 3)]);
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, setup.rig.player, {
+			destination: true,
+			guid: 1,
+		});
+		dropItemPacket(setup, 1, 1);
+		setup.harness.fire();
+
+		const ground = groundItems(setup);
+		const hotbar = setup.harness.world.get(setup.entity, Components.Hotbar)!;
+		const inventory = setup.harness.world.get(setup.entity, Components.Inventory)!;
+		const inventoryItem = inventory.items[0]!;
+		const groundItem = ground[0]!.item;
+		const expectedPointers = {
+			"g-mixed": `${setup.entity}_Inventory`,
+			[groundItem.guid]: `${ground[0]!.entityId}`,
+		};
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(hotbar.items.size()).toBe(0);
+		expect(inventory.items.size()).toBe(1);
+		expect(inventoryItem.guid).toBe("g-mixed");
+		expect(inventoryItem.amount).toBe(2);
+		expect(ground.size()).toBe(1);
+		expect(groundItem.guid).never.toBe("g-mixed");
+		expect(groundItem.amount).toBe(1);
+		expect(inventoryItem.amount + groundItem.amount).toBe(3);
+		expect(setup.crate.state.itemPointers).toEqual(expectedPointers);
+
+		cleanupDrop(setup);
+	});
+});
+
+interface GuardEnvironment {
+	crate: CrateHarness;
+	fixtures: ItemFixtures;
+	ground: AnyEntity;
+	harness: SystemHarness;
+	rig: FakeRig;
+}
+
+function createGuardEnvironment(itemGUIDMap: Record<string, number>): GuardEnvironment {
+	const fixtures = installItemFixtures();
+	const rig = createFakeRig();
+	rig.rootPart.Position = new Vector3(0, 5, 0);
+	rig.rootPart.CFrame = new CFrame(new Vector3(0, 5, 0));
+	const crate = createCrate({ itemGUIDMap, itemPointers: {} });
+	const harness = createSystemHarness({ crate, systemKey: "serverItemManager" });
+	const groundModel = new Instance("Model");
+	const groundPart = new Instance("Part");
+	groundPart.Parent = groundModel;
+	groundModel.PrimaryPart = groundPart;
+	groundModel.PivotTo(new CFrame(new Vector3(0, 5, 0)));
+	const ground = harness.world.spawn(
+		Components.Items({ items: [potion("g-ground")], model: groundModel }),
+	) as AnyEntity;
+	harness.world.commitCommands();
+
+	return { crate, fixtures, ground, harness, rig };
+}
+
+function cleanupGuard(environment: GuardEnvironment, actors: Array<AnyEntity> = []): void {
+	for (const actor of actors) {
+		if (environment.harness.world.contains(actor)) {
+			environment.harness.world.despawn(actor);
+		}
+	}
+
+	const groundEntities = new Array<AnyEntity>();
+	for (const [entityId, component] of environment.harness.world.query(Components.Items)) {
+		component.model.Destroy();
+		groundEntities.push(entityId);
+	}
+
+	for (const entityId of groundEntities) {
+		environment.harness.world.despawn(entityId);
+	}
+
+	environment.harness.close();
+	destroyItemFixtures(environment.fixtures);
+}
+
+describe("server item system packet guards", () => {
+	it("should ignore item packets when the player has no serverEntityId attribute", () => {
+		expect.assertions(4);
+
+		const setup = createGuardEnvironment({ "g-ground": 7 });
+		setup.harness.fire();
+
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, setup.rig.player, {
+			destination: true,
+			guid: 7,
+		});
+		setup.harness.messaging.dispatch("server", Message.DropItem, setup.rig.player, {
+			amount: 1,
+			guid: 7,
+		});
+		setup.harness.fire();
+
+		const groundComponent = setup.harness.world.get(setup.ground, Components.Items);
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(setup.crate.state.itemPointers).toEqual({ "g-ground": `${setup.ground}` });
+		expect(groundComponent?.items.size()).toBe(1);
+		expect(groundComponent?.items[0]?.guid).toBe("g-ground");
+
+		cleanupGuard(setup);
+	});
+
+	it("should ignore item packets when the actor entity is missing from the world", () => {
+		expect.assertions(4);
+
+		const setup = createGuardEnvironment({ "g-ground": 7 });
+		setup.rig.attributes.set("serverEntityId", 999999 as AnyEntity);
+		setup.harness.fire();
+
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, setup.rig.player, {
+			destination: true,
+			guid: 7,
+		});
+		setup.harness.messaging.dispatch("server", Message.DropItem, setup.rig.player, {
+			amount: 1,
+			guid: 7,
+		});
+		setup.harness.fire();
+
+		const groundComponent = setup.harness.world.get(setup.ground, Components.Items);
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(setup.crate.state.itemPointers).toEqual({ "g-ground": `${setup.ground}` });
+		expect(groundComponent?.items.size()).toBe(1);
+		expect(groundComponent?.items[0]?.guid).toBe("g-ground");
+
+		cleanupGuard(setup);
+	});
+
+	it("should ignore item packets when the actor entity has no item containers", () => {
+		expect.assertions(7);
+
+		const setup = createGuardEnvironment({ "g-ground": 7 });
+		const actor = setup.harness.world.spawn() as AnyEntity;
+		setup.rig.attributes.set("serverEntityId", actor);
+		setup.harness.world.commitCommands();
+		setup.harness.fire();
+
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, setup.rig.player, {
+			destination: true,
+			guid: 7,
+		});
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, setup.rig.player, {
+			destination: false,
+			guid: 7,
+		});
+		setup.harness.messaging.dispatch("server", Message.DropItem, setup.rig.player, {
+			amount: 1,
+			guid: 7,
+		});
+		setup.harness.fire();
+
+		const groundComponent = setup.harness.world.get(setup.ground, Components.Items);
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(setup.crate.state.itemPointers).toEqual({ "g-ground": `${setup.ground}` });
+		expect(groundComponent?.items.size()).toBe(1);
+		expect(groundComponent?.items[0]?.guid).toBe("g-ground");
+		expect(setup.harness.world.contains(actor)).toBe(true);
+		expect(setup.harness.world.get(actor, Components.Inventory)).toBeUndefined();
+		expect(setup.harness.world.get(actor, Components.Hotbar)).toBeUndefined();
+
+		cleanupGuard(setup, [actor]);
+	});
+
+	it("should reject MoveItemTo to Inventory when the actor entity has no Hotbar", () => {
+		expect.assertions(5);
+
+		const setup = createGuardEnvironment({ "g-ground": 7 });
+		const actor = setup.harness.world.spawn(Components.Inventory({ items: [] })) as AnyEntity;
+		setup.rig.attributes.set("serverEntityId", actor);
+		setup.harness.world.commitCommands();
+		setup.harness.fire();
+
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, setup.rig.player, {
+			destination: true,
+			guid: 7,
+		});
+		setup.harness.fire();
+
+		const groundComponent = setup.harness.world.get(setup.ground, Components.Items);
+		const inventory = setup.harness.world.get(actor, Components.Inventory);
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(setup.crate.state.itemPointers).toEqual({ "g-ground": `${setup.ground}` });
+		expect(groundComponent?.items.size()).toBe(1);
+		expect(groundComponent?.items[0]?.guid).toBe("g-ground");
+		expect(inventory?.items.size()).toBe(0);
+
+		cleanupGuard(setup, [actor]);
+	});
+
+	it("should ignore item packets with an unknown numeric guid", () => {
+		expect.assertions(6);
+
+		const setup = createGuardEnvironment({ "g-ground": 7 });
+		const actor = setup.harness.world.spawn(
+			Components.Inventory({ items: [] }),
+			Components.Hotbar({ equipped: "", items: [], order: [] }),
+		) as AnyEntity;
+		setup.rig.attributes.set("serverEntityId", actor);
+		setup.harness.world.commitCommands();
+		setup.harness.fire();
+
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, setup.rig.player, {
+			destination: true,
+			guid: 999,
+		});
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, setup.rig.player, {
+			destination: false,
+			guid: 999,
+		});
+		setup.harness.messaging.dispatch("server", Message.DropItem, setup.rig.player, {
+			amount: 1,
+			guid: 999,
+		});
+		setup.harness.fire();
+
+		const groundComponent = setup.harness.world.get(setup.ground, Components.Items);
+		const inventory = setup.harness.world.get(actor, Components.Inventory);
+		const hotbar = setup.harness.world.get(actor, Components.Hotbar);
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(setup.crate.state.itemPointers).toEqual({ "g-ground": `${setup.ground}` });
+		expect(groundComponent?.items.size()).toBe(1);
+		expect(groundComponent?.items[0]?.guid).toBe("g-ground");
+		expect(inventory?.items.size()).toBe(0);
+		expect(hotbar?.items.size()).toBe(0);
+
+		cleanupGuard(setup, [actor]);
+	});
+
+	it("should apply valid item packets after rejected packets in the same system pass", () => {
+		expect.assertions(9);
+
+		const setup = createGuardEnvironment({ "g-drop": 2, "g-ground": 7, "g-move": 1 });
+		const dropRig = createFakeRig();
+		const moveActor = setup.harness.world.spawn(
+			Components.Profile({ janitor: {} as never, player: setup.rig.player }),
+			Components.Inventory({ items: [potion("g-move")] }),
+			Components.Hotbar({ equipped: "", items: [], order: [] }),
+		) as AnyEntity;
+		const dropActor = setup.harness.world.spawn(
+			Components.Profile({ janitor: {} as never, player: dropRig.player }),
+			Components.Inventory({ items: [potion("g-drop", 2)] }),
+		) as AnyEntity;
+		setup.rig.attributes.set("serverEntityId", moveActor);
+		dropRig.attributes.set("serverEntityId", dropActor);
+		setup.harness.world.commitCommands();
+		setup.harness.fire();
+
+		const badRig = createFakeRig();
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, badRig.player, {
+			destination: true,
+			guid: 7,
+		});
+		setup.harness.messaging.dispatch("server", Message.MoveItemTo, setup.rig.player, {
+			destination: false,
+			guid: 1,
+		});
+		setup.harness.messaging.dispatch("server", Message.DropItem, dropRig.player, {
+			amount: 2,
+			guid: 2,
+		});
+		setup.harness.fire();
+
+		const moveInventory = setup.harness.world.get(moveActor, Components.Inventory);
+		const moveHotbar = setup.harness.world.get(moveActor, Components.Hotbar);
+		const dropInventory = setup.harness.world.get(dropActor, Components.Inventory);
+		const groundComponent = setup.harness.world.get(setup.ground, Components.Items);
+		const allGroundItems = new Array<{ entityId: AnyEntity; item: Item }>();
+		for (const [entityId, component] of setup.harness.world.query(Components.Items)) {
+			for (const item of component.items) {
+				allGroundItems.push({ entityId, item });
+			}
+		}
+
+		const dropped = allGroundItems.find(({ item }) => item.guid === "g-drop")!;
+		const pointers = setup.crate.state.itemPointers as Record<string, string>;
+
+		expect(setup.harness.errors.size()).toBe(0);
+		expect(moveHotbar?.items.some((item) => item.guid === "g-move")).toBe(true);
+		expect(moveInventory?.items.size()).toBe(0);
+		expect(pointers["g-move"]).toBe(`${moveActor}_Hotbar`);
+		expect(dropInventory?.items.size()).toBe(0);
+		expect(dropped.item.amount).toBe(2);
+		expect(pointers["g-drop"]).toBe(`${dropped.entityId}`);
+		expect(pointers["g-ground"]).toBe(`${setup.ground}`);
+		expect(groundComponent?.items.size()).toBe(1);
+
+		cleanupGuard(setup, [moveActor, dropActor]);
 	});
 });
