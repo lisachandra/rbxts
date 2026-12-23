@@ -1,4 +1,5 @@
 import {
+	Components,
 	createItemListDeserializer,
 	createItemListSerializer,
 	InMemoryCodecStateReader,
@@ -418,5 +419,79 @@ describe("item replication delta serdes", () => {
 			damage: 12,
 			maxDurability: 100,
 		});
+	});
+
+	it("should round-trip a required-field item delta onto a prior client snapshot", () => {
+		expect.assertions(6);
+
+		const serverReader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const serializer = createItemListSerializer<TestComponent, TestPayload>(
+			undefined,
+			serverReader,
+		);
+		const viewer = 2 as never;
+		const entityId = 401 as never;
+		const initialItems = [
+			makeItem(requiredDeltaPath, { damage: 10, maxDurability: 100 }, 1, "guid-1"),
+		];
+
+		serializer(
+			{ new: TestListComponent({ items: initialItems }) },
+			viewer,
+			entityId,
+			false,
+			true,
+		);
+
+		const delta = serializer(
+			{
+				new: TestListComponent({
+					items: [
+						makeItem(
+							requiredDeltaPath,
+							{ damage: 11, maxDurability: 100 },
+							1,
+							"guid-1",
+						),
+					],
+				}),
+				old: TestListComponent({ items: initialItems }),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		const clientReader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const clientEntityId = 99 as never;
+		const clientItem = makeItem(
+			requiredDeltaPath,
+			{ damage: 10, maxDurability: 100, client: { local: true } },
+			1,
+			"guid-1",
+		);
+		clientReader.setComponent(
+			clientEntityId,
+			"Inventory",
+			Components.Inventory({ items: [clientItem] }) as never,
+		);
+
+		const deserializer = createItemListDeserializer<TestPayload, TestComponent>(
+			"Inventory",
+			undefined,
+			clientReader,
+		);
+		const result = deserializer(delta, 500 as never, clientEntityId) as TestComponent;
+		const data = result.items[0]!.data as RequiredDeltaTestData & {
+			client?: { local?: boolean };
+		};
+
+		expect(result.items).toHaveLength(1);
+		expect(result.items[0]!.guid).toBe("guid-1");
+		expect(result.items[0]!.amount).toBe(1);
+		expect(data.damage).toBe(11);
+		expect(data.maxDurability).toBe(100);
+		expect(data.client).toEqual({ local: true });
 	});
 });
