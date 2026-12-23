@@ -17,10 +17,12 @@ import createSerializer, { type u16 } from "@rbxts/serio";
 
 const inheritedSerdes = createSerializer<{ damage?: u16 }>();
 const privateSerdes = createSerializer<{ damage?: u16; durability?: u16; secret?: u16 }>();
+const requiredDeltaSerdes = createSerializer<{ damage: u16; maxDurability: u16 }>();
 const nestedAncestorPrivateKeys = ["secret"];
 const nestedChildPrivateKeys = ["durability"];
 const missingSerdesPath = ["MissingSerdes", "Leaf"] as unknown as ValidItemPath;
 const inheritedSerdesPath = ["InheritedSerdes", "Leaf"] as unknown as ValidItemPath;
+const requiredDeltaPath = ["RequiredDelta", "Blade"] as unknown as ValidItemPath;
 const categoryPrivatePath = ["PrivateCategoryRoot", "Blades", "Dagger"] as unknown as ValidItemPath;
 const categoryPublicPath = ["PrivateCategoryRoot", "Blades", "Axe"] as unknown as ValidItemPath;
 const leafPrivatePath = ["PrivateLeafPrivateRoot", "Tools", "Blade"] as unknown as ValidItemPath;
@@ -42,6 +44,14 @@ defineItems({
 	MissingSerdes: {
 		children: {
 			Leaf: { defaultData: { weight: 1 } },
+		},
+	},
+	RequiredDelta: {
+		children: {
+			Blade: {
+				defaultData: { damage: 10, maxDurability: 100 },
+				serdes: requiredDeltaSerdes as never,
+			},
 		},
 	},
 	PrivateCategoryRoot: {
@@ -121,11 +131,23 @@ interface PrivateTestData {
 	secret?: number;
 }
 
+interface RequiredDeltaTestData {
+	damage?: number;
+	maxDurability?: number;
+}
+
 function decodePrivatePayload(serializedItem: ItemData): Partial<PrivateTestData> {
 	return privateSerdes.deserialize({
 		blobs: (serializedItem as { blobs?: Array<defined> }).blobs,
 		buf: (serializedItem as { buf?: buffer }).buf,
 	}) as Partial<PrivateTestData>;
+}
+
+function decodeRequiredDeltaPayload(serializedItem: ItemData): Partial<RequiredDeltaTestData> {
+	return requiredDeltaSerdes.deserialize({
+		blobs: (serializedItem as { blobs?: Array<defined> }).blobs,
+		buf: (serializedItem as { buf?: buffer }).buf,
+	}) as Partial<RequiredDeltaTestData>;
 }
 
 function makeItem(
@@ -309,5 +331,92 @@ describe("item replication private keys", () => {
 		expect(data.damage).toBe(10);
 		expect(data.durability).toBeUndefined();
 		expect(data.secret).toBeUndefined();
+	});
+});
+
+describe("item replication delta serdes", () => {
+	it("should serialize a required-field item delta after a prior snapshot without throwing", () => {
+		expect.assertions(7);
+
+		const reader = new InMemoryCodecStateReader({ "guid-1": 1 });
+		const serializer = createItemListSerializer<TestComponent, TestPayload>(undefined, reader);
+		const viewer = 1 as never;
+		const entityId = 400 as never;
+		const initialItems = () => [
+			makeItem(requiredDeltaPath, { damage: 10, maxDurability: 100 }, 1, "guid-1"),
+		];
+
+		const initial = serializer(
+			{ new: TestListComponent({ items: initialItems() }) },
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(initial.items).toHaveLength(1);
+
+		const firstDelta = serializer(
+			{
+				new: TestListComponent({
+					items: [
+						makeItem(
+							requiredDeltaPath,
+							{ damage: 11, maxDurability: 100 },
+							1,
+							"guid-1",
+						),
+					],
+				}),
+				old: TestListComponent({ items: initialItems() }),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(firstDelta.items).toHaveLength(1);
+		expect(firstDelta.items[0]!.guid).toBe(1);
+		expect(decodeRequiredDeltaPayload(firstDelta.items[0]!)).toEqual({
+			damage: 11,
+			maxDurability: 100,
+		});
+
+		const secondDelta = serializer(
+			{
+				new: TestListComponent({
+					items: [
+						makeItem(
+							requiredDeltaPath,
+							{ damage: 12, maxDurability: 100 },
+							1,
+							"guid-1",
+						),
+					],
+				}),
+				old: TestListComponent({
+					items: [
+						makeItem(
+							requiredDeltaPath,
+							{ damage: 11, maxDurability: 100 },
+							1,
+							"guid-1",
+						),
+					],
+				}),
+			},
+			viewer,
+			entityId,
+			false,
+			true,
+		) as TestPayload;
+
+		expect(secondDelta.items).toHaveLength(1);
+		expect(secondDelta.items[0]!.guid).toBe(1);
+		expect(decodeRequiredDeltaPayload(secondDelta.items[0]!)).toEqual({
+			damage: 12,
+			maxDurability: 100,
+		});
 	});
 });

@@ -136,6 +136,35 @@ function shouldItemBeReplicated(
 	return [true, filteredNewData];
 }
 
+interface SerializedItemData {
+	blobs: Array<defined>;
+	buf: buffer;
+}
+
+const fullDataRequiredSerdes = new Set<unknown>();
+
+/**
+ * Encodes an item's changed data, falling back to its full replicated data when the item serdes
+ * cannot encode the partial delta (for example when required serdes fields are omitted).
+ */
+function serializeItemData(
+	dataSerdes: Serializer<unknown>,
+	deltaData: Partial<Item["data"]>,
+	fullData: Partial<Item["data"]>,
+): N<SerializedItemData> {
+	if (deltaData === fullData || fullDataRequiredSerdes.has(dataSerdes)) {
+		return required(dataSerdes.serialize(fullData));
+	}
+
+	const [success, serialized] = pcall(() => dataSerdes.serialize(deltaData));
+	if (success) {
+		return required(serialized);
+	}
+
+	fullDataRequiredSerdes.add(dataSerdes);
+	return required(dataSerdes.serialize(fullData));
+}
+
 function serializeSingleItem(
 	item: Item,
 	lastReplicatedItems: Array<Item>,
@@ -159,10 +188,10 @@ function serializeSingleItem(
 		return;
 	}
 
-	let serializedNewData: N<{ blobs: Array<defined>; buf: buffer }>;
+	let serializedNewData: N<SerializedItemData>;
 	if (!isEmpty(filteredNewData)) {
 		const dataSerdes = findItemSerdes(item.id);
-		serializedNewData = required(dataSerdes.serialize(filteredNewData));
+		serializedNewData = serializeItemData(dataSerdes, filteredNewData, newData);
 	}
 
 	return {
